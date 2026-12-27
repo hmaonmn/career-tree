@@ -2,7 +2,6 @@
    Career Tree — справочники и дефолты
    ============================================================ */
 
-const ADMIN_CREDENTIALS = { login: 'admin', password: 'admin' };
 
 const SKILL_CATALOG = {
   algorithms:       { name: 'Алгоритмы и структуры данных', group: 'Hard' },
