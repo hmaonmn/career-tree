@@ -32,8 +32,8 @@ test('merges aliases into canonical grades and preserves user profile and criter
   db.config.criteria = { qa: { Junior1: { alpha: 7 }, Intern: { beta: 8 }, Senior3: { gamma: 9 } } };
   db.users = { u1: { id:'u1', name:'Example', email:'old@example.test', password:'legacy-hash', gradeId:'Junior1', roleId:'qa', skills:{js_ts:64}, goals:[{id:'g1'}], activity:[{text:'kept'}] } };
   const migrated = migrationContext.migrateCareerTreeDb(db, defaults(), build).db;
-  assert.deepEqual(migrated.config.grades.map(g => g.id), grades);
-  assert.deepEqual(migrated.config.criteria.qa.j1, { baseline:1, alpha:7, beta:8 });
+  assert.deepEqual(Array.from(migrated.config.grades, g => g.id), grades);
+  assert.deepEqual(JSON.parse(JSON.stringify(migrated.config.criteria.qa.j1)), { baseline:1, alpha:7, beta:8 });
   assert.equal(migrated.config.criteria.qa.s3.gamma, 9);
   assert.equal(migrated.users.u1.gradeId, 'j1');
   assert.equal(migrated.users.u1.skills.js_ts, 64);
@@ -83,7 +83,7 @@ test('qualification matrices have nine grades and unique section/name records wi
 
 test('QA pathways explicitly identify shared scope and missing post-M1 detail', () => {
   const qa = rubricContext.matrices.qa;
-  assert.deepEqual(qa.tracks.map(t=>t.id), ['lead','automation','analytics']);
+  assert.deepEqual(Array.from(qa.tracks, t=>t.id), ['lead','automation','analytics']);
   assert.match(qa.tracks.find(t=>t.id==='automation').description, /не сведены/);
   assert.match(qa.tracks.find(t=>t.id==='analytics').description, /нет/);
   assert.ok(qa.items.some(x=>x.specializations?.automation?.m2 !== undefined));
