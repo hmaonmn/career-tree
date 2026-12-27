@@ -1,7 +1,8 @@
 /* ============================================================
    Career Tree — приложение (auth + admin + employee)
    ============================================================ */
-const DB_KEY = 'career_tree_db_v2';
+const DB_KEY = 'career_tree_db_v3';
+const BACKUP_KEY = 'career_tree_db_backup_v3';
 const SESSION_KEY = 'career_tree_session_v2';
 
 let db = null;
@@ -11,121 +12,23 @@ let adminTab = 'users';
 let wizard = null;
 let criteriaRoleId = null;
 let qualificationGradeId = null;
-
-/* ---------- Хеш пароля (простой, только для демо) ---------- */
-function hashPassword(pwd) {
-  let h = 0;
-  for (let i = 0; i < pwd.length; i++) { h = ((h << 5) - h) + pwd.charCodeAt(i); h |= 0; }
-  return 'h' + Math.abs(h).toString(36) + pwd.length.toString(36);
-}
+let storageWarning = '';
+let storageBlocked = false;
+let qualificationTrackId = 'lead';
 
 /* ---------- DB ---------- */
 function createDefaultDb() {
-  const config = {
-    roles: DEFAULT_ROLES.map(r => ({ ...r })),
-    grades: DEFAULT_GRADES.map(g => ({ ...g })),
-    criteria: {},
-    recommendations: {},
-  };
-  config.roles.forEach(role => {
-    config.criteria[role.id] = {};
-    config.grades.forEach(grade => {
-      config.criteria[role.id][grade.id] = buildDefaultRequirements(role.id, grade.level);
-    });
-  });
-  Object.keys(SKILL_CATALOG).forEach(skillId => {
-    const def = DEFAULT_RECOMMENDATIONS[skillId] || FALLBACK_RECOMMENDATION;
-    config.recommendations[skillId] = { low: [...def.low], mid: [...def.mid], high: [...def.high] };
-  });
-  return { users: {}, config };
+ const config={schemaVersion:3,roles:DEFAULT_ROLES.map(r=>({...r})),grades:DEFAULT_GRADES.map(g=>({...g})),criteria:{},recommendations:{}};
+ config.roles.forEach(role=>{config.criteria[role.id]={};config.grades.forEach(grade=>config.criteria[role.id][grade.id]=buildDefaultRequirements(role.id,grade.level));});
+ Object.keys(SKILL_CATALOG).forEach(id=>{const d=DEFAULT_RECOMMENDATIONS[id]||FALLBACK_RECOMMENDATION;config.recommendations[id]={low:[...d.low],mid:[...d.mid],high:[...d.high]};});
+ return {schemaVersion:3,users:{},config};
 }
-function normalizeGradeId(id, name = '') {
-  const clean = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
-  const tokens = [clean(id), clean(name)];
-  for (const token of tokens) {
-    if (token === 'intern' || token === 'internship') return 'j1';
-    if (token === 'junior') return 'j1';
-    if (token === 'middle') return 'm1';
-    if (token === 'senior') return 's1';
-    const match = token.match(/(?:junior|middle|senior|j|m|s)([123])$/);
-    if (match) {
-      const n = match[1];
-      if (token.endsWith('j' + n) || token.endsWith('junior' + n)) return 'j' + n;
-      if (token.endsWith('m' + n) || token.endsWith('middle' + n)) return 'm' + n;
-      if (token.endsWith('s' + n) || token.endsWith('senior' + n)) return 's' + n;
-    }
-  }
-  return null;
-}
-function loadDb() {
-  try {
-    const raw = localStorage.getItem(DB_KEY);
-    if (!raw) return createDefaultDb();
-    const parsed = JSON.parse(raw);
-    if (!parsed.users || !parsed.config) return createDefaultDb();
-
-    const defaults = createDefaultDb();
-    const roles = Array.isArray(parsed.config.roles) && parsed.config.roles.length
-      ? parsed.config.roles
-      : defaults.config.roles;
-    const savedGrades = Array.isArray(parsed.config.grades) ? parsed.config.grades : [];
-    const customGrades = savedGrades.filter(g => g && !normalizeGradeId(g.id, g.name));
-    const grades = [...DEFAULT_GRADES, ...customGrades];
-    const criteria = {};
-
-    for (const role of roles) {
-      criteria[role.id] = {};
-      const savedByRole = parsed.config.criteria?.[role.id] || {};
-      for (const grade of grades) {
-        const migrated = {};
-        for (const savedGrade of savedGrades) {
-          if (normalizeGradeId(savedGrade?.id, savedGrade?.name) === grade.id) {
-            Object.assign(migrated, savedByRole[savedGrade.id] || {});
-          }
-        }
-        Object.assign(migrated, savedByRole[grade.id] || {});
-        criteria[role.id][grade.id] = {
-          ...buildDefaultRequirements(role.id, grade.level),
-          ...migrated,
-        };
-      }
-    }
-
-    const users = Object.fromEntries(Object.entries(parsed.users).map(([id, user]) => {
-      const gradeId = normalizeGradeId(user.gradeId, user.gradeName) || user.gradeId || null;
-      return [id, {
-        ...user,
-        gradeId: grades.some(g => g.id === gradeId) ? gradeId : null,
-        skills: user.skills || {},
-        goals: user.goals || [],
-        activity: user.activity || [],
-      }];
-    }));
-
-    const recommendations = { ...defaults.config.recommendations };
-    for (const [skillId, levels] of Object.entries(parsed.config.recommendations || {})) {
-      recommendations[skillId] = { ...(recommendations[skillId] || {}), ...levels };
-    }
-
-    return {
-      users,
-      config: { ...defaults.config, ...parsed.config, roles, grades, criteria, recommendations },
-    };
-  } catch {
-    return createDefaultDb();
-  }
-}
-function saveDb() { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
-
+function loadDb(){const r=loadCareerTreeDb(localStorage,{dbKey:DB_KEY,backupKey:BACKUP_KEY,createDefault:createDefaultDb,buildRequirements:buildDefaultRequirements});storageWarning=r.warning;storageBlocked=r.blocked;return r.db;}
+function saveDb(){if(storageBlocked){toast(storageWarning||'Сохранение заблокировано: проверьте резервную копию.');return false;}try{db.schemaVersion=3;db.config.schemaVersion=3;localStorage.setItem(DB_KEY,JSON.stringify(db));return true;}catch(error){storageWarning='Не удалось сохранить данные в браузере. Освободите место или экспортируйте резервную копию; изменения могут быть потеряны.';storageBlocked=true;showToast(storageWarning);renderStorageWarning();return false;}}
+function renderStorageWarning(){const el=document.getElementById('storage-warning');if(el){el.hidden=!storageWarning;el.textContent=storageWarning;}}
 /* ---------- Session ---------- */
-function loadSession() {
-  try { const raw = localStorage.getItem(SESSION_KEY); return raw ? JSON.parse(raw) : null; }
-  catch { return null; }
-}
-function saveSession() {
-  if (session) localStorage.setItem(SESSION_KEY, JSON.stringify(session));
-  else localStorage.removeItem(SESSION_KEY);
-}
+function loadSession() { try { const raw=localStorage.getItem(SESSION_KEY); return raw?JSON.parse(raw):null; } catch(error) { storageWarning=storageWarning||'Не удалось прочитать состояние входа в локальном хранилище.'; return null; } }
+function saveSession() { try { if(session)localStorage.setItem(SESSION_KEY,JSON.stringify(session));else localStorage.removeItem(SESSION_KEY); } catch(error) { storageWarning='Не удалось сохранить состояние входа в локальное хранилище.'; renderStorageWarning(); } }
 function getMode() {
   if (!session) return 'auth';
   if (session.role === 'admin') return session.viewAs ? 'viewAs' : 'admin';
@@ -192,109 +95,14 @@ function openModal(html) {
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
 
 /* ============================================================
-   AUTH
+   LOCAL DEMO ENTRY
    ============================================================ */
-function showAuth(mode = 'login', error = null) {
-  document.getElementById('app-header').style.display = 'none';
-  document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-  document.getElementById('auth').classList.add('active');
-
-  document.getElementById('auth').innerHTML = `
-    <div class="auth-wrap">
-      <div class="auth-card">
-        <div class="auth-logo">◈</div>
-        <h1 class="auth-title">Career Tree</h1>
-        <p class="auth-sub">Система карьерного развития</p>
-        ${error ? `<div class="note-error">${escapeHtml(error)}</div>` : ''}
-        ${mode === 'login' ? renderLoginForm() : renderRegisterForm()}
-        <div class="auth-hint">Вход для администратора: <strong>admin / admin</strong></div>
-      </div>
-    </div>`;
+function showAuth(){
+ document.getElementById('app-header').style.display='none';document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));document.getElementById('auth').classList.add('active');
+ document.getElementById('auth').innerHTML=`<div class="auth-wrap"><div class="auth-card"><div class="auth-logo">◈</div><h1 class="auth-title">Career Tree</h1><p class="auth-sub">Локальная демонстрационная версия</p><div class="note-error">Данные хранятся только в этом браузере. Вход не защищает данные: не вводите реальные пароли, персональные или корпоративные сведения.</div>${storageWarning?'<div class="note-error" role="alert">'+escapeHtml(storageWarning)+'</div>':''}<button class="btn btn-primary auth-submit" data-demo-create>Создать демонстрационный профиль</button><button class="btn auth-submit" data-demo-admin>Открыть настройки демо</button><div class="auth-hint">Профили этого браузера</div>${Object.values(db.users).map(u=>'<button class="btn btn-ghost auth-submit" data-demo-user="'+escapeHtml(u.id)+'">'+escapeHtml(u.name||'Без имени')+' · открыть профиль</button>').join('')||'<p class="muted small">Профилей пока нет.</p>'}</div></div>`;
 }
-
-function renderLoginForm() {
-  return `
-    <form id="login-form" autocomplete="on">
-      <div class="auth-field">
-        <label>Корпоративная почта</label>
-        <input type="text" name="email" placeholder="ivan.petrov@biv.ru" required autocomplete="username">
-      </div>
-      <div class="auth-field">
-        <label>Пароль</label>
-        <input type="password" name="password" placeholder="••••••••" required autocomplete="current-password">
-      </div>
-      <button type="submit" class="btn btn-primary auth-submit">Войти</button>
-    </form>
-    <div class="auth-switch">Нет аккаунта? <a data-auth-mode="register">Зарегистрироваться</a></div>`;
-}
-function renderRegisterForm() {
-  return `
-    <form id="register-form" autocomplete="on">
-      <div class="auth-field">
-        <label>Имя и фамилия</label>
-        <input type="text" name="name" placeholder="Иван Петров" required autocomplete="name">
-      </div>
-      <div class="auth-field">
-        <label>Корпоративная почта</label>
-        <input type="email" name="email" placeholder="ivan.petrov@biv.ru" required autocomplete="email">
-      </div>
-      <div class="auth-field">
-        <label>Пароль (мин. 6 символов)</label>
-        <input type="password" name="password" placeholder="••••••••" required minlength="6" autocomplete="new-password">
-      </div>
-      <div class="auth-field">
-        <label>Повторите пароль</label>
-        <input type="password" name="password2" placeholder="••••••••" required minlength="6">
-      </div>
-      <button type="submit" class="btn btn-primary auth-submit">Создать аккаунт</button>
-    </form>
-    <div class="auth-switch">Уже есть аккаунт? <a data-auth-mode="login">Войти</a></div>`;
-}
-
-function onAuthSubmit(e) {
-  e.preventDefault();
-  const isLogin = e.target.id === 'login-form';
-  const fd = new FormData(e.target);
-
-  if (isLogin) {
-    const login = String(fd.get('email') || '').trim().toLowerCase();
-    const password = String(fd.get('password') || '');
-    if (login === ADMIN_CREDENTIALS.login && password === ADMIN_CREDENTIALS.password) {
-      session = { role: 'admin' }; saveSession(); route(); return;
-    }
-    const found = Object.values(db.users).find(u => u.email === login);
-    if (!found) return showAuth('login', 'Пользователь с такой почтой не найден');
-    if (found.password !== hashPassword(password)) return showAuth('login', 'Неверный пароль');
-    session = { role: 'user', userId: found.id };
-    saveSession(); route();
-  } else {
-    const name = String(fd.get('name') || '').trim();
-    const email = String(fd.get('email') || '').trim().toLowerCase();
-    const password = String(fd.get('password') || '');
-    const password2 = String(fd.get('password2') || '');
-    if (!name) return showAuth('register', 'Укажите имя');
-    if (!email.includes('@')) return showAuth('register', 'Укажите корректный email');
-    if (password.length < 6) return showAuth('register', 'Пароль должен содержать минимум 6 символов');
-    if (password !== password2) return showAuth('register', 'Пароли не совпадают');
-    if (Object.values(db.users).some(u => u.email === email)) return showAuth('register', 'Пользователь с такой почтой уже существует');
-
-    const id = 'u' + Date.now() + Math.random().toString(36).slice(2, 6);
-    db.users[id] = {
-      id, email, password: hashPassword(password), name,
-      department: '', roleId: null, gradeId: null,
-      avatar: '🧑‍💻', xp: 100, skills: {}, goals: [],
-      activity: [{ icon: '🏁', text: 'Регистрация в Career Tree', time: Date.now() }],
-      createdAt: Date.now(), updatedAt: Date.now(),
-    };
-    saveDb();
-    session = { role: 'user', userId: id };
-    saveSession(); route();
-  }
-}
-
-function logout() {
-  session = null; saveSession(); wizard = null; route();
-}
+function createDemoUser(){const id='u'+Date.now()+Math.random().toString(36).slice(2,6);db.users[id]={id,email:'demo-'+id+'@local.invalid',name:'Демо сотрудник',department:'',roleId:null,gradeId:null,avatar:'🧑‍💻',xp:100,skills:{},goals:[],activity:[{icon:'🏁',text:'Создан демонстрационный профиль',time:Date.now()}],createdAt:Date.now(),updatedAt:Date.now()};if(!saveDb()){delete db.users[id];return;}session={role:'user',userId:id};saveSession();route();}
+function logout(){session=null;saveSession();wizard=null;route();}
 
 /* ============================================================
    ADMIN PANEL
@@ -305,9 +113,10 @@ function showAdmin() {
   document.getElementById('header-actions').style.display = 'flex';
   document.getElementById('edit-profile-btn').style.display = 'none';
   document.getElementById('logout-btn').style.display = '';
-  document.getElementById('header-subtitle').textContent = 'Админ-панель · BIV';
+  document.getElementById('header-subtitle').textContent = 'Настройки локального демо';
   const banner = document.getElementById('view-as-banner');
   if (banner) banner.style.display = 'none';
+  renderStorageWarning();
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
   document.getElementById('admin').classList.add('active');
   renderAdmin();
@@ -368,11 +177,7 @@ function renderAdmin() {
     content = `
       <div class="card">
         <h2>Грейды</h2>
-        <p class="muted">Уровни развития.</p>
-        <div class="inline-form">
-          <input id="new-grade-name" placeholder="Название, например: Junior+">
-          <button class="btn btn-primary" data-add-grade>+ Добавить</button>
-        </div>
+        <p class="muted">Канонический набор фиксирован: J1–J3, M1–M3, S1–S3. Алиасы импортируются при миграции и не создаются повторно.</p>
         ${getSortedGrades().map(g => `
           <div class="list-item">
             <div class="list-item-info">
@@ -380,8 +185,7 @@ function renderAdmin() {
               <div class="list-item-sub">Уровень ${g.level} · ID: ${g.id}</div>
             </div>
             <div class="list-item-actions">
-              <button class="btn btn-sm" data-edit-grade="${g.id}">Переименовать</button>
-              <button class="btn btn-ghost btn-sm" data-delete-grade="${g.id}">Удалить</button>
+              
             </div>
           </div>`).join('')}
       </div>`;
@@ -430,7 +234,7 @@ function renderCriteriaEditor() {
   return `
     <div class="card">
       <h2>Критерии по ролям и грейдам</h2>
-      <p class="muted">Укажите требуемый уровень каждого навыка (0–100) для каждой роли и грейда. 0 = навык не требуется.</p>
+      <p class="muted">Числовая самооценка навыков (0–100) для визуальных рекомендаций. Она не подтверждает соответствие качественным критериям квалификационной матрицы.</p>
       <div class="admin-selector">
         <label>Роль:</label>
         <select id="criteria-role-select">
@@ -710,6 +514,8 @@ function validateImportedConfig(data) {
   if (!Array.isArray(data.roles)  || !data.roles.length)  return { ok: false, error: 'Поле "roles" должно быть непустым массивом' };
   if (typeof data.criteria !== 'object' || data.criteria === null) return { ok: false, error: 'Поле "criteria" обязательно (объект)' };
   if (data.recommendations && typeof data.recommendations !== 'object') return { ok: false, error: 'Поле "recommendations" должно быть объектом' };
+  const canonical = DEFAULT_GRADES.map(g => g.id);
+  if (data.grades.length !== 9 || canonical.some(id => !data.grades.some(g => g.id === id)) || new Set(data.grades.map(g => g.id)).size !== 9) return { ok:false, error:'Импорт должен содержать ровно девять канонических грейдов J1–J3, M1–M3, S1–S3.' };
   for (const g of data.grades) {
     if (!g.id || !g.name || typeof g.level !== 'number') return { ok: false, error: `Грейд должен содержать id, name, level: ${JSON.stringify(g)}` };
   }
@@ -753,7 +559,7 @@ function applyImport(mode) {
 
   if (mode === 'replace') {
     db.config.roles  = data.roles;
-    db.config.grades = data.grades.map((g, i) => ({ ...g, level: typeof g.level === 'number' ? g.level : i + 1 }));
+    db.config.grades = DEFAULT_GRADES.map(g => ({ ...g }));
     db.config.criteria = data.criteria;
     if (data.recommendations) db.config.recommendations = data.recommendations;
     Object.values(db.users).forEach(u => {
@@ -762,7 +568,7 @@ function applyImport(mode) {
     });
   } else {
     data.roles.forEach(nr => { if (!getRoleById(nr.id))  db.config.roles.push(nr); });
-    data.grades.forEach(ng => { if (!getGradeById(ng.id)) db.config.grades.push(ng); });
+    // Canonical grades are fixed; imported aliases are handled only by migration.
     Object.entries(data.criteria).forEach(([roleId, gradeMap]) => {
       if (!db.config.criteria[roleId]) db.config.criteria[roleId] = {};
       Object.entries(gradeMap).forEach(([gradeId, skillMap]) => {
@@ -822,45 +628,9 @@ function editRole(roleId) {
   saveDb(); renderAdmin();
 }
 
-function addGrade() {
-  const input = document.getElementById('new-grade-name');
-  const name = (input?.value || '').trim();
-  if (!name) { toast('Введите название грейда'); return; }
-  const sorted = getSortedGrades();
-  const maxLevel = sorted.length ? sorted[sorted.length - 1].level : 0;
-  const id = 'grade_' + name.toLowerCase().replace(/[^a-z0-9]/g, '_') + '_' + Date.now().toString(36);
-  db.config.grades.push({ id, name, level: maxLevel + 1 });
-  db.config.roles.forEach(r => {
-    if (!db.config.criteria[r.id]) db.config.criteria[r.id] = {};
-    db.config.criteria[r.id][id] = buildDefaultRequirements(r.id, maxLevel + 1);
-  });
-  saveDb();
-  toast(`Грейд «${name}» добавлен`);
-  renderAdmin();
-}
-
-function deleteGrade(gradeId) {
-  const grade = getGradeById(gradeId);
-  if (!grade) return;
-  if (!confirm(`Удалить грейд «${grade.name}»?`)) return;
-  db.config.grades = db.config.grades.filter(g => g.id !== gradeId);
-  db.config.roles.forEach(r => {
-    if (db.config.criteria[r.id]) delete db.config.criteria[r.id][gradeId];
-  });
-  Object.values(db.users).forEach(u => { if (u.gradeId === gradeId) u.gradeId = null; });
-  saveDb();
-  toast(`Грейд «${grade.name}» удалён`);
-  renderAdmin();
-}
-
-function editGrade(gradeId) {
-  const grade = getGradeById(gradeId);
-  if (!grade) return;
-  const newName = prompt('Новое название грейда:', grade.name);
-  if (!newName || !newName.trim()) return;
-  grade.name = newName.trim();
-  saveDb(); renderAdmin();
-}
+function addGrade(){toast('Набор грейдов фиксирован: J1–J3, M1–M3, S1–S3.');}
+function deleteGrade(){toast('Канонический грейд нельзя удалить.');}
+function editGrade(){toast('Канонический грейд нельзя переименовать.');}
 
 function deleteUser(userId) {
   const u = db.users[userId];
@@ -1100,7 +870,7 @@ function showUserApp() {
   if (!u) return;
   document.getElementById('header-subtitle').textContent = mode === 'viewAs'
     ? `Просмотр: ${u.name}`
-    : 'Система карьерного развития · BIV';
+    : 'Локальное демо · данные в этом браузере';
 
   let banner = document.getElementById('view-as-banner');
   if (mode === 'viewAs') {
@@ -1184,154 +954,40 @@ function renderProfile() {
 }
 
 function renderProfileRecommendations(u) {
-  const nextGrade = getNextGrade(u.gradeId);
-  const targetGrade = nextGrade || getGradeById(u.gradeId);
-  const req = targetGrade ? getRequirements(u.roleId, targetGrade.id) : {};
-  const gaps = Object.entries(req)
-    .map(([skillId, required]) => {
-      const current = u.skills[skillId] || 0;
-      return { skillId, current, required, gap: required - current, ratio: required ? current / required : 1 };
-    })
-    .filter(g => g.gap > 0)
-    .sort((a, b) => b.gap - a.gap)
-    .slice(0, 5);
-  if (!gaps.length) return '<p class="muted">' + (nextGrade ? 'Все требования следующего грейда ' + escapeHtml(nextGrade.name) + ' выполнены 🎉' : 'Все требования текущего грейда выполнены 🎉') + '</p>';
-  return gaps.map(g => {
-    const level = getRecommendationLevel(g.current, g.required);
-    const recs = getRecommendationsForSkill(g.skillId, g.current, g.required, db.config.recommendations);
-    const badgeClass = level === 'low' ? '' : level === 'mid' ? 'med' : 'low';
-    return `
-      <div class="gap-card">
-        <div class="gap-card-head">
-          <div>
-            <div class="gap-card-title">${escapeHtml(SKILL_CATALOG[g.skillId].name)}</div>
-            <div class="gap-card-group">${SKILL_CATALOG[g.skillId].group} · цель: ${escapeHtml(targetGrade?.name || 'следующий грейд')} · ${g.current}% / требуется ${g.required}%</div>
-          </div>
-          <span class="gap-badge ${badgeClass}">−${Math.round(g.gap)}%</span>
-        </div>
-        <ul style="margin:6px 0 0;padding-left:18px;font-size:13px">
-          ${recs.map(r => `<li>${escapeHtml(r.text)}</li>`).join('')}
-        </ul>
-      </div>`;
-  }).join('');
+ const next=getNextGrade(u.gradeId),matrix=QUALIFICATION_MATRICES[u.roleId],transition=matrix?.transitions?.[u.gradeId];
+ const req=next?getRequirements(u.roleId,next.id):{};
+ const gaps=Object.entries(req).map(([skillId,required])=>({skillId,current:u.skills[skillId]||0,required,gap:required-(u.skills[skillId]||0)})).filter(x=>x.gap>0).sort((a,b)=>b.gap-a.gap).slice(0,5);
+ let out=next?'<p class="muted">Цель перехода: <strong>'+escapeHtml(getGradeById(u.gradeId)?.name||'')+' → '+escapeHtml(next.name)+'</strong>.</p>':'<p class="muted">Для S3 следующего канонического грейда нет.</p>';
+ out+='<p class="note-info">Числовая самооценка показывает разницу с числовыми целями навыков. Она не подтверждает соответствие качественным критериям матрицы.</p>';
+ if(transition)out+='<div class="gap-card"><strong>Фокус перехода из документа</strong>'+(transition.focus?'<p>'+escapeHtml(transition.focus)+'</p>':'')+(transition.nextStep?'<p>'+escapeHtml(transition.nextStep)+'</p>':'')+(transition.skills?.length?'<ul>'+transition.skills.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')+'</ul>':'')+'</div>';
+ else if(next)out+='<p class="muted">Отдельная рекомендация перехода для этой роли в источнике не приведена.</p>';
+ if(!next)return out;
+ if(!gaps.length)return out+'<p class="muted">Числовые цели следующего грейда достигнуты; качественную матрицу нужно оценить отдельно.</p>';
+ return out+gaps.map(g=>{const recs=getRecommendationsForSkill(g.skillId,g.current,g.required,db.config.recommendations);return '<div class="gap-card"><div class="gap-card-title">'+escapeHtml(SKILL_CATALOG[g.skillId]?.name||g.skillId)+'</div><div class="gap-card-group">'+escapeHtml(SKILL_CATALOG[g.skillId]?.group||'')+' · '+g.current+'% / числовая цель '+g.required+'% · разница '+Math.round(g.gap)+'%</div><ul>'+recs.map(x=>'<li>'+escapeHtml(x.text)+'</li>').join('')+'</ul></div>';}).join('');
 }
 
-function renderQualification() {
-  const u = getCurrentUser();
-  if (!u) return;
-  const panel = document.getElementById('qualification');
-  const matrix = QUALIFICATION_MATRICES[u.roleId];
-  const role = getRoleById(u.roleId);
-  if (!matrix) {
-    panel.innerHTML = '<div class="card"><h2>Квалификационные требования</h2><p class="muted">Для роли «' + escapeHtml(role?.name || 'не выбрана') + '» матрица ещё не добавлена.</p></div>';
-    return;
-  }
-
-  const grades = getSortedGrades().filter(g => matrix.grades.includes(g.id));
-  const selected = grades.find(g => g.id === qualificationGradeId)
-    || grades.find(g => g.id === u.gradeId)
-    || grades[0];
-  if (!selected) {
-    panel.innerHTML = '<div class="card"><p class="muted">Грейды не настроены.</p></div>';
-    return;
-  }
-  qualificationGradeId = selected.id;
-  const sections = [];
-  for (const item of matrix.items) {
-    let section = sections.find(entry => entry.name === item.section);
-    if (!section) { section = { name: item.section, items: [] }; sections.push(section); }
-    section.items.push(item);
-  }
-
-  panel.innerHTML = '<div class="card qualification-card">'
-    + '<div class="panel-head qualification-head"><div><h2>Квалификационные требования</h2>'
-    + '<p class="muted">' + escapeHtml(role?.name || '') + ' · описательные критерии из матрицы.</p></div>'
-    + '<label class="qualification-picker">Грейд<select id="qualification-grade">'
-    + grades.map(g => '<option value="' + escapeHtml(g.id) + '"' + (g.id === selected.id ? ' selected' : '') + '>' + escapeHtml(g.name) + '</option>').join('')
-    + '</select></label></div>'
-    + '<p class="qualification-note">Критерии приведены по грейдам. Процент готовности на карте рассчитывается отдельно по числовой шкале навыков.</p>'
-    + sections.map(section => '<section class="qualification-section"><h3>' + escapeHtml(section.name) + '</h3><div class="qualification-list">'
-      + section.items.map(item => '<article class="qualification-item"><h4>' + escapeHtml(item.name) + '</h4>'
-        + '<p>' + escapeHtml(item.levels[selected.id] || 'Критерий не указан в документе.') + '</p></article>').join('')
-      + '</div></section>').join('')
-    + (matrix.notes?.length ? '<p class="qualification-note">' + matrix.notes.map(escapeHtml).join(' ') + '</p>' : '')
-    + '</div>';
+function renderQualification(){
+ const u=getCurrentUser();if(!u)return;const panel=document.getElementById('qualification'),matrix=QUALIFICATION_MATRICES[u.roleId],role=getRoleById(u.roleId);
+ if(!matrix){panel.innerHTML='<div class="card"><h2>Квалификационные требования</h2><p class="muted">Для роли «'+escapeHtml(role?.name||'не выбрана')+'» матрица ещё не добавлена.</p></div>';return;}
+ const grades=getSortedGrades().filter(g=>matrix.grades.includes(g.id));
+ const selected=grades.find(g=>g.id===qualificationGradeId)||grades.find(g=>g.id===u.gradeId)||grades[0];if(!selected){panel.innerHTML='<div class="card"><p>Грейды не настроены.</p></div>';return;}qualificationGradeId=selected.id;
+ const track=matrix.tracks?.find(t=>t.id===qualificationTrackId)||matrix.tracks?.[0];if(track)qualificationTrackId=track.id;
+ let items=matrix.items;
+ if(u.roleId==='qa'&&track&&selected.level>4&&track.id!=='lead')items=items.filter(item=>item.specializations?.[track.id]);
+ const sections=[];for(const item of items){let section=sections.find(x=>x.name===item.section);if(!section){section={name:item.section,items:[]};sections.push(section);}section.items.push(item);}
+ const trackSelect=u.roleId==='qa'?'<label class="qualification-picker">Траектория<select id="qualification-track">'+matrix.tracks.map(t=>'<option value="'+t.id+'"'+(t.id===track.id?' selected':'')+'>'+escapeHtml(t.name)+'</option>').join('')+'</select></label>':'';
+ let note='Матрица содержит описательные критерии из исходного документа. Числовая самооценка навыков не является подтверждением квалификации.';
+ if(track)note+=' '+track.description;
+ panel.innerHTML='<div class="card qualification-card"><div class="panel-head qualification-head"><div><h2>Квалификационные требования</h2><p class="muted">'+escapeHtml(role?.name||'')+'</p></div><div class="qualification-picker">'+trackSelect+'<label class="qualification-picker">Грейд<select id="qualification-grade">'+grades.map(g=>'<option value="'+g.id+'"'+(g.id===selected.id?' selected':'')+'>'+escapeHtml(g.name)+'</option>').join('')+'</select></label></div></div><p class="qualification-note">'+escapeHtml(note)+'</p>'
+ +sections.map(section=>'<section class="qualification-section"><h3>'+escapeHtml(section.name)+'</h3><div class="qualification-list">'+section.items.map(item=>{
+   let text=item.levels?.[selected.id]||'В источнике нет описания для этого грейда.';
+   const specialization=item.specializations?.[track?.id]?.[selected.id];
+   if(u.roleId==='qa'&&track?.id==='lead'&&specialization!==undefined)text='В документе эта позиция отмечена как относящаяся к траектории '+track.name+'; отдельное требование для лидерской траектории не приведено.';
+   if(u.roleId==='qa'&&track?.id!=='lead'&&selected.level>4&&!specialization)return '';
+   if(specialization!==undefined&&!text)text='В документе траектория отмечена, но отдельное описание требования для этого грейда отсутствует.';
+   return '<article class="qualification-item"><h4>'+escapeHtml(item.name)+'</h4><p>'+escapeHtml(text)+'</p></article>';
+ }).join('')+'</div></section>').join('')+'</div>';
 }
-
-function renderRadar() {
-  const u = getCurrentUser();
-  if (!u) return;
-  const req = getRequirements(u.roleId, u.gradeId);
-  const grades = getSortedGrades();
-  const skills = Object.keys(req).filter(s => (u.skills[s] ?? 0) > 0 || (req[s] ?? 0) > 0).slice(0, 12);
-  if (!skills.length) {
-    document.getElementById('radar').innerHTML = '<div class="card"><p class="muted">Нет данных для отображения. Заполните профиль.</p></div>';
-    return;
-  }
-  const labels = skills.map(s => SKILL_SHORT_NAMES[s] || s);
-  const size = 520, cx = size / 2, cy = size / 2, r = 190;
-  const angle = i => (Math.PI * 2 * i) / skills.length - Math.PI / 2;
-  const point = (i, v) => {
-    const a = angle(i), rr = (v / 100) * r;
-    return [cx + rr * Math.cos(a), cy + rr * Math.sin(a)];
-  };
-  const polyline = pts => pts.map(p => p.join(',')).join(' ');
-
-  const userPts = skills.map((s, i) => point(i, u.skills[s] || 0));
-  const gradeLines = grades.map((g, idx) => ({
-    name: g.name,
-    color: GRADE_COLORS[idx % GRADE_COLORS.length],
-    pts: skills.map((s, i) => point(i, db.config.criteria[u.roleId]?.[g.id]?.[s] || 0)),
-  }));
-
-  const grid = [25,50,75,100].map(lvl => `<polygon points="${polyline(skills.map((_, i) => point(i, lvl)))}" fill="none" stroke="#DCE5F0" stroke-width="1"/>`).join('');
-  const axes = skills.map((_, i) => { const [x, y] = point(i, 100); return `<line x1="${cx}" y1="${cy}" x2="${x}" y2="${y}" stroke="#DCE5F0" stroke-width="1"/>`; }).join('');
-  const labelsSvg = skills.map((s, i) => {
-    const [x, y] = point(i, 115);
-    return `<text x="${x}" y="${y}" text-anchor="middle" dominant-baseline="middle" font-size="11" font-weight="600" fill="#6B7280">${escapeHtml(labels[i])}</text>`;
-  }).join('');
-
-  document.getElementById('radar').innerHTML = `
-    <div class="card">
-      <div class="panel-head">
-        <h2 style="margin:0">Роза навыков</h2>
-        <div class="legend legend-v">
-          <span><span class="dot radar-user"></span> Ты</span>
-          ${grades.map((g, i) => `<span><span class="dot" style="background:${GRADE_COLORS[i % GRADE_COLORS.length]}"></span> ${escapeHtml(g.name)}</span>`).join('')}
-        </div>
-      </div>
-      <div class="radar-layout">
-        <div class="radar-wrap">
-          <svg class="radar-svg" viewBox="0 0 ${size} ${size}">
-            ${grid}${axes}
-            ${gradeLines.map(gl => `<polygon points="${polyline(gl.pts)}" fill="none" stroke="${gl.color}" stroke-width="1.5" stroke-dasharray="4 3"/>`).join('')}
-            <polygon points="${polyline(userPts)}" fill="rgba(0,87,255,.18)" stroke="#0057FF" stroke-width="2"/>
-            ${userPts.map(p => `<circle cx="${p[0]}" cy="${p[1]}" r="3.5" fill="#0057FF"/>`).join('')}
-            ${labelsSvg}
-          </svg>
-        </div>
-        <div class="radar-table-wrap">
-          <table class="radar-table">
-            <thead><tr><th>Навык</th><th class="num">Ты</th>${grades.map(g => `<th class="num">${escapeHtml(g.name[0])}</th>`).join('')}</tr></thead>
-            <tbody>
-              ${skills.map(s => `
-                <tr>
-                  <td>${escapeHtml(SKILL_SHORT_NAMES[s] || s)}</td>
-                  <td class="num you">${u.skills[s] || 0}</td>
-                  ${grades.map(g => {
-                    const reqVal = db.config.criteria[u.roleId]?.[g.id]?.[s] || 0;
-                    const cur = u.skills[s] || 0;
-                    const cls = cur >= reqVal ? 'ok' : 'gap';
-                    return `<td class="num ${cls}">${reqVal}</td>`;
-                  }).join('')}
-                </tr>`).join('')}
-            </tbody>
-          </table>
-        </div>
-      </div>
-    </div>`;
-}
-
 function renderMap() {
   const u = getCurrentUser();
   if (!u) return;
@@ -1343,7 +999,7 @@ function renderMap() {
   document.getElementById('map').innerHTML = `
     <div class="card">
       <h2>Карта роста</h2>
-      <p class="muted">Сравни позиции по всем ролям и грейдам. Клик по ячейке — детали и рекомендации.</p>
+      <p class="muted">Текущий грейд и следующий показаны отдельно. Проценты отражают числовую самооценку навыков относительно настроенных значений, не решение о квалификации. Клик по ячейке — детали.</p>
       <div class="map-scroll">
         <div class="map-grid" style="${gridStyle}">
           <div class="cell cell-head"></div>
@@ -1483,6 +1139,7 @@ function onModalClick(e) {
    ROUTER & INIT
    ============================================================ */
 function route() {
+  renderStorageWarning();
   const mode = getMode();
   if (mode === 'auth')   { showAuth(); return; }
   if (mode === 'admin')  { showAdmin(); return; }
@@ -1496,15 +1153,11 @@ function init() {
   db = loadDb();
   session = loadSession();
 
-  // Auth forms
-  document.addEventListener('submit', e => {
-    if (e.target.id === 'login-form' || e.target.id === 'register-form') onAuthSubmit(e);
-  });
-
-  // Переключение логин/регистрация
+  // Local demo entry actions
   document.body.addEventListener('click', e => {
-    const switchLink = e.target.closest('[data-auth-mode]');
-    if (switchLink) { showAuth(switchLink.dataset.authMode); return; }
+    const demoUser=e.target.closest('[data-demo-user]'); if(demoUser){session={role:'user',userId:demoUser.dataset.demoUser};saveSession();route();return;}
+    if(e.target.closest('[data-demo-create]')){createDemoUser();return;}
+    if(e.target.closest('[data-demo-admin]')){session={role:'admin'};saveSession();route();return;}
     if (e.target.closest('[data-close-modal]')) { closeModal(); return; }
     if (e.target.closest('[data-exit-view-as]')) { exitViewAs(); return; }
 
@@ -1536,6 +1189,7 @@ function init() {
   document.body.addEventListener('change', e => {
     if (e.target.closest('#admin')) onAdminChange(e);
     if (e.target.id === 'qualification-grade') { qualificationGradeId = e.target.value; renderQualification(); }
+    if (e.target.id === 'qualification-track') { qualificationTrackId = e.target.value; renderQualification(); }
     if (e.target.id === 'import-file') handleImportFile(e.target.files[0]);
   });
 
