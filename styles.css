@@ -368,3 +368,17 @@ main { flex: 1; padding: 28px 32px; max-width: 1300px; width: 100%; margin: 0 au
 .cell-pos.current .pos-label{color:var(--biv-navy);font-weight:800}
 .cell-pos.next{border-width:2px}
 :focus-visible{outline:3px solid var(--biv-cyan);outline-offset:2px}
+
+.weight-fields{display:grid;grid-template-columns:repeat(3,minmax(120px,1fr));gap:12px;max-width:620px;margin:18px 0}
+.weight-field{display:grid;gap:6px;color:var(--text);font-size:13px;font-weight:700}
+.weight-field>div{display:flex;align-items:center;gap:8px}
+.weight-field input{width:100%;min-height:42px;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--card);color:var(--text);font:inherit}
+@media(max-width:600px){.weight-fields{grid-template-columns:1fr}}
+
+.weight-table-wrap{overflow-x:auto;margin:16px 0}
+.weights-table{width:100%;border-collapse:collapse;min-width:520px}
+.weights-table th,.weights-table td{padding:9px 12px;border-bottom:1px solid var(--border);text-align:center}
+.weights-table thead th{color:var(--muted);font-size:11px;text-transform:uppercase;letter-spacing:.05em}
+.weights-table tbody th{text-align:left;color:var(--text);font-size:13px}
+.weights-table input{width:72px;max-width:100%;padding:7px 8px;border:1px solid var(--border);border-radius:7px;background:var(--card);color:var(--text);font:inherit;text-align:center}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
