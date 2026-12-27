@@ -956,10 +956,11 @@ function renderProfile() {
 function renderProfileRecommendations(u) {
  const next=getNextGrade(u.gradeId),matrix=QUALIFICATION_MATRICES[u.roleId],transition=matrix?.transitions?.[u.gradeId];
  const req=next?getRequirements(u.roleId,next.id):{};
+ const transitionSkills=Array.isArray(transition?.skills)?transition.skills:(typeof transition?.skills==='string'?transition.skills.replace(/\\n/g,'\n').split(/\n+/).filter(Boolean):[]);
  const gaps=Object.entries(req).map(([skillId,required])=>({skillId,current:u.skills[skillId]||0,required,gap:required-(u.skills[skillId]||0)})).filter(x=>x.gap>0).sort((a,b)=>b.gap-a.gap).slice(0,5);
  let out=next?'<p class="muted">Цель перехода: <strong>'+escapeHtml(getGradeById(u.gradeId)?.name||'')+' → '+escapeHtml(next.name)+'</strong>.</p>':'<p class="muted">Для S3 следующего канонического грейда нет.</p>';
  out+='<p class="note-info">Числовая самооценка показывает разницу с числовыми целями навыков. Она не подтверждает соответствие качественным критериям матрицы.</p>';
- if(transition)out+='<div class="gap-card"><strong>Фокус перехода из документа</strong>'+(transition.focus?'<p>'+escapeHtml(transition.focus)+'</p>':'')+(transition.nextStep?'<p>'+escapeHtml(transition.nextStep)+'</p>':'')+(transition.skills?.length?'<ul>'+transition.skills.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')+'</ul>':'')+'</div>';
+ if(transition)out+='<div class="gap-card"><strong>Фокус перехода из документа</strong>'+(transition.focus?'<p>'+escapeHtml(transition.focus)+'</p>':'')+(transition.nextStep?'<p>'+escapeHtml(transition.nextStep)+'</p>':'')+(transitionSkills.length?'<ul>'+transitionSkills.map(x=>'<li>'+escapeHtml(x)+'</li>').join('')+'</ul>':'')+'</div>';
  else if(next)out+='<p class="muted">Отдельная рекомендация перехода для этой роли в источнике не приведена.</p>';
  if(!next)return out;
  if(!gaps.length)return out+'<p class="muted">Числовые цели следующего грейда достигнуты; качественную матрицу нужно оценить отдельно.</p>';
