@@ -39,6 +39,24 @@ function createDefaultDb() {
   });
   return { users: {}, config };
 }
+function normalizeGradeId(id, name = '') {
+  const clean = value => String(value || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+  const tokens = [clean(id), clean(name)];
+  for (const token of tokens) {
+    if (token === 'intern' || token === 'internship') return 'j1';
+    if (token === 'junior') return 'j1';
+    if (token === 'middle') return 'm1';
+    if (token === 'senior') return 's1';
+    const match = token.match(/(?:junior|middle|senior|j|m|s)([123])$/);
+    if (match) {
+      const n = match[1];
+      if (token.endsWith('j' + n) || token.endsWith('junior' + n)) return 'j' + n;
+      if (token.endsWith('m' + n) || token.endsWith('middle' + n)) return 'm' + n;
+      if (token.endsWith('s' + n) || token.endsWith('senior' + n)) return 's' + n;
+    }
+  }
+  return null;
+}
 function loadDb() {
   try {
     const raw = localStorage.getItem(DB_KEY);
@@ -51,28 +69,30 @@ function loadDb() {
       ? parsed.config.roles
       : defaults.config.roles;
     const savedGrades = Array.isArray(parsed.config.grades) ? parsed.config.grades : [];
-    const legacyIds = new Set(['junior', 'middle', 'senior']);
-    const standardIds = new Set(DEFAULT_GRADES.map(g => g.id));
-    const customGrades = savedGrades.filter(g => g && !legacyIds.has(g.id) && !standardIds.has(g.id));
+    const customGrades = savedGrades.filter(g => g && !normalizeGradeId(g.id, g.name));
     const grades = [...DEFAULT_GRADES, ...customGrades];
-    const legacyGradeMap = { junior: 'j1', middle: 'm1', senior: 's1' };
-    const legacyCriteriaGrade = { j1: 'junior', m1: 'middle', s1: 'senior' };
     const criteria = {};
 
     for (const role of roles) {
       criteria[role.id] = {};
+      const savedByRole = parsed.config.criteria?.[role.id] || {};
       for (const grade of grades) {
-        const savedByRole = parsed.config.criteria?.[role.id] || {};
-        const saved = savedByRole[grade.id] || savedByRole[legacyCriteriaGrade[grade.id]] || {};
+        const migrated = {};
+        for (const savedGrade of savedGrades) {
+          if (normalizeGradeId(savedGrade?.id, savedGrade?.name) === grade.id) {
+            Object.assign(migrated, savedByRole[savedGrade.id] || {});
+          }
+        }
+        Object.assign(migrated, savedByRole[grade.id] || {});
         criteria[role.id][grade.id] = {
           ...buildDefaultRequirements(role.id, grade.level),
-          ...saved,
+          ...migrated,
         };
       }
     }
 
     const users = Object.fromEntries(Object.entries(parsed.users).map(([id, user]) => {
-      const gradeId = legacyGradeMap[user.gradeId] || user.gradeId || null;
+      const gradeId = normalizeGradeId(user.gradeId, user.gradeName) || user.gradeId || null;
       return [id, {
         ...user,
         gradeId: grades.some(g => g.id === gradeId) ? gradeId : null,
@@ -129,6 +149,11 @@ const getRoleById = (id) => db.config.roles.find(r => r.id === id);
 const getGradeById = (id) => db.config.grades.find(g => g.id === id);
 const getRequirements = (roleId, gradeId) => db.config.criteria[roleId]?.[gradeId] || {};
 function getSortedGrades() { return [...db.config.grades].sort((a, b) => a.level - b.level); }
+function getNextGrade(gradeId) {
+  const sorted = getSortedGrades();
+  const index = sorted.findIndex(g => g.id === gradeId);
+  return index >= 0 ? sorted[index + 1] || null : null;
+}
 function positionReadiness(roleId, gradeId, skills) {
   const req = getRequirements(roleId, gradeId);
   const entries = Object.entries(req).filter(([, v]) => v > 0);
@@ -1159,7 +1184,9 @@ function renderProfile() {
 }
 
 function renderProfileRecommendations(u) {
-  const req = getRequirements(u.roleId, u.gradeId);
+  const nextGrade = getNextGrade(u.gradeId);
+  const targetGrade = nextGrade || getGradeById(u.gradeId);
+  const req = targetGrade ? getRequirements(u.roleId, targetGrade.id) : {};
   const gaps = Object.entries(req)
     .map(([skillId, required]) => {
       const current = u.skills[skillId] || 0;
@@ -1168,7 +1195,7 @@ function renderProfileRecommendations(u) {
     .filter(g => g.gap > 0)
     .sort((a, b) => b.gap - a.gap)
     .slice(0, 5);
-  if (!gaps.length) return '<p class="muted">Все требования текущего грейда выполнены 🎉</p>';
+  if (!gaps.length) return '<p class="muted">' + (nextGrade ? 'Все требования следующего грейда ' + escapeHtml(nextGrade.name) + ' выполнены 🎉' : 'Все требования текущего грейда выполнены 🎉') + '</p>';
   return gaps.map(g => {
     const level = getRecommendationLevel(g.current, g.required);
     const recs = getRecommendationsForSkill(g.skillId, g.current, g.required, db.config.recommendations);
@@ -1178,7 +1205,7 @@ function renderProfileRecommendations(u) {
         <div class="gap-card-head">
           <div>
             <div class="gap-card-title">${escapeHtml(SKILL_CATALOG[g.skillId].name)}</div>
-            <div class="gap-card-group">${SKILL_CATALOG[g.skillId].group} · ${g.current}% / требуется ${g.required}%</div>
+            <div class="gap-card-group">${SKILL_CATALOG[g.skillId].group} · цель: ${escapeHtml(targetGrade?.name || 'следующий грейд')} · ${g.current}% / требуется ${g.required}%</div>
           </div>
           <span class="gap-badge ${badgeClass}">−${Math.round(g.gap)}%</span>
         </div>
@@ -1193,13 +1220,14 @@ function renderQualification() {
   const u = getCurrentUser();
   if (!u) return;
   const panel = document.getElementById('qualification');
-  if (u.roleId !== 'analytic') {
-    const role = getRoleById(u.roleId);
-    panel.innerHTML = '<div class="card"><h2>Квалификационные требования</h2><p class="muted">Матрица из документа доступна для роли «Аналитик». Текущая роль: ' + escapeHtml(role?.name || 'не выбрана') + '.</p></div>';
+  const matrix = QUALIFICATION_MATRICES[u.roleId];
+  const role = getRoleById(u.roleId);
+  if (!matrix) {
+    panel.innerHTML = '<div class="card"><h2>Квалификационные требования</h2><p class="muted">Для роли «' + escapeHtml(role?.name || 'не выбрана') + '» матрица ещё не добавлена.</p></div>';
     return;
   }
 
-  const grades = getSortedGrades().filter(g => ANALYST_QUALIFICATION_MATRIX.grades.includes(g.id));
+  const grades = getSortedGrades().filter(g => matrix.grades.includes(g.id));
   const selected = grades.find(g => g.id === qualificationGradeId)
     || grades.find(g => g.id === u.gradeId)
     || grades[0];
@@ -1208,9 +1236,8 @@ function renderQualification() {
     return;
   }
   qualificationGradeId = selected.id;
-  const overview = ANALYST_QUALIFICATION_MATRIX.items.find(item => item.name === 'Общее описание');
   const sections = [];
-  for (const item of ANALYST_QUALIFICATION_MATRIX.items) {
+  for (const item of matrix.items) {
     let section = sections.find(entry => entry.name === item.section);
     if (!section) { section = { name: item.section, items: [] }; sections.push(section); }
     section.items.push(item);
@@ -1218,18 +1245,15 @@ function renderQualification() {
 
   panel.innerHTML = '<div class="card qualification-card">'
     + '<div class="panel-head qualification-head"><div><h2>Квалификационные требования</h2>'
-    + '<p class="muted">Аналитик · описательные критерии для выбранного грейда.</p></div>'
+    + '<p class="muted">' + escapeHtml(role?.name || '') + ' · описательные критерии из матрицы.</p></div>'
     + '<label class="qualification-picker">Грейд<select id="qualification-grade">'
     + grades.map(g => '<option value="' + escapeHtml(g.id) + '"' + (g.id === selected.id ? ' selected' : '') + '>' + escapeHtml(g.name) + '</option>').join('')
     + '</select></label></div>'
-    + (overview?.levels[selected.id] ? '<p class="qualification-overview">' + escapeHtml(overview.levels[selected.id]) + '</p>' : '')
-    + '<p class="qualification-note">Критерии приведены в формулировках матрицы. Процент готовности на карте рассчитывается отдельной шкалой самооценки приложения.</p>'
+    + '<p class="qualification-note">Критерии приведены по грейдам. Процент готовности на карте рассчитывается отдельно по числовой шкале навыков.</p>'
     + sections.map(section => '<section class="qualification-section"><h3>' + escapeHtml(section.name) + '</h3><div class="qualification-list">'
       + section.items.map(item => '<article class="qualification-item"><h4>' + escapeHtml(item.name) + '</h4>'
-        + (item.context ? '<p class="qualification-context">' + escapeHtml(item.context) + '</p>' : '')
         + '<p>' + escapeHtml(item.levels[selected.id] || 'Критерий не указан в документе.') + '</p></article>').join('')
       + '</div></section>').join('')
-    + '<p class="qualification-note">' + ANALYST_QUALIFICATION_MATRIX.notes.map(escapeHtml).join(' ') + '</p>'
     + '</div>';
 }
 
@@ -1312,6 +1336,7 @@ function renderMap() {
   if (!u) return;
   const roles = db.config.roles;
   const grades = getSortedGrades();
+  const nextGrade = getNextGrade(u.gradeId);
   const gridStyle = `grid-template-columns:120px repeat(${roles.length},1fr)`;
 
   document.getElementById('map').innerHTML = `
@@ -1327,9 +1352,10 @@ function renderMap() {
             ${roles.map(r => {
               const rdy = positionReadiness(r.id, g.id, u.skills);
               const isCurrent = u.roleId === r.id && u.gradeId === g.id;
-              return `<div class="cell cell-pos ${isCurrent ? 'current' : ''}" data-position="${r.id}|${g.id}">
+              const isNext = u.roleId === r.id && nextGrade?.id === g.id;
+              return `<div class="cell cell-pos ${isCurrent ? 'current' : ''} ${isNext ? 'next' : ''}" data-position="${r.id}|${g.id}">
                 <div class="pos-pct">${Math.round(rdy * 100)}%</div>
-                <div class="pos-label">${isCurrent ? 'Текущая' : ''}</div>
+                <div class="pos-label">${isCurrent ? 'Текущая' : isNext ? 'Следующий грейд' : ''}</div>
               </div>`;
             }).join('')}
           `).join('')}
