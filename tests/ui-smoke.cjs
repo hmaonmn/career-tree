@@ -67,8 +67,38 @@ async function main() {
     await page.locator('[data-save-category-weights]').click();
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('career_tree_db_v4')).config.categoryWeights.qa.j1);
     if(saved.Hard!==56||saved.Soft!==20||saved.Project!==24) throw new Error('Веса не сохранились в профиле локального демо.');
+    await page.locator('#logout-btn').click();
+    await page.locator('[data-demo-reviewer]').click();
+    await page.locator('#reviewer.active').waitFor();
+    await page.locator('#review-test-title').fill('Проверочный тест ревью');
+    await page.locator('#review-test-role').selectOption('qa');
+    await page.locator('#review-test-grade').selectOption('m1');
+    await page.locator('[data-review-question-text]').fill('Какой вариант правильный?');
+    await page.locator('[data-review-question-options]').fill('Верный ответ\nНеверный ответ');
+    await page.locator('[data-review-question-correct]').fill('1');
+    await page.locator('[data-review-save-test]').click();
+    await page.getByText('Проверочный тест ревью').first().waitFor();
+    await page.locator('#review-assign-deadline').fill(new Date(Date.now()+7*86400000).toISOString().slice(0,10));
+    await page.locator('[data-review-assign]').click();
+    await page.getByText('Ожидает прохождения').waitFor();
+
+    await page.locator('#logout-btn').click();
+    await page.locator('[data-demo-user]').first().click();
+    await page.locator('[data-tab="reviews"]').click();
+    await page.locator('[data-review-start]').click();
+    await page.locator('.review-attempt-question input[type=radio][value="0"]').check();
+    await page.locator('#review-attempt-form button[type=submit]').click();
+    await page.getByText('Результат: 1 из 1 (100%)').waitFor();
+    await page.reload({waitUntil:'networkidle'});
+    await page.locator('#profile.active h2').first().waitFor();
+
+    await page.locator('#logout-btn').click();
+    await page.locator('[data-demo-reviewer]').click();
+    await page.getByText('100% (1/1)').waitFor();
+    await page.locator('[data-review-result]').click();
+    await page.getByText('Ответ сотрудника: Верный ответ').waitFor();
     if(errors.length) throw new Error('Ошибки страницы: '+errors.join('; '));
-    process.stdout.write('UI smoke passed: M1 baseline sliders, radar chart and legend, QA qualification, map, and editable category weights. '+base+'\\n');
+    process.stdout.write('UI smoke passed: profile M1, radar, qualification, map, weights, reviewer test creation/assignment, employee submission and reviewer results. '+base+'\\n');
   } finally { await browser.close();if(server)await new Promise(resolve=>server.close(resolve)); }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});

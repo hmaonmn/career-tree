@@ -159,3 +159,29 @@ test('application exposes profile, qualification and map flows and local-demo wa
   assert.match(html, /id="map"/);
   assert.doesNotMatch(app, /admin \/ admin|hashPassword|onAuthSubmit/);
 });
+
+
+test('reviewer workflow supports editable tests, deadline assignments, answers and stored results', () => {
+  const app = fs.readFileSync('app.js', 'utf8');
+  const html = fs.readFileSync('index.html', 'utf8');
+  const review = fs.readFileSync('review.js', 'utf8');
+  assert.match(app, /mode === 'reviewer'/);
+  assert.match(html, /data-tab="reviews"/);
+  assert.match(html, /id="reviewer"/);
+  assert.match(review, /function saveReviewerTest\(/);
+  assert.match(review, /function assignReviewerTest\(/);
+  assert.match(review, /function submitReviewAttempt\(/);
+  assert.match(review, /testSnapshot/);
+});
+
+
+test('reviewer tests, assignments and submissions survive the database migration path', () => {
+  const db = defaults();
+  db.users.employee = { id: 'employee', roleId: 'qa', gradeId: 'm1', skills: { testing: 73 }, goals: [], activity: [] };
+  db.reviewTests = [{ id: 'test-1', title: 'Review', questions: [{ id: 'q1', text: 'Question', options: ['A','B'], correctIndex: 0 }] }];
+  db.reviewAssignments = [{ id: 'assignment-1', userId: 'employee', testId: 'test-1', deadline: '2027-01-15', result: { score: 1, total: 1, answers: { q1: 0 } } }];
+  const migrated = migrationContext.migrateCareerTreeDb(db, defaults(), build).db;
+  assert.equal(migrated.users.employee.skills.testing, 73);
+  assert.equal(JSON.stringify(migrated.reviewTests), JSON.stringify(db.reviewTests));
+  assert.equal(JSON.stringify(migrated.reviewAssignments), JSON.stringify(db.reviewAssignments));
+});
