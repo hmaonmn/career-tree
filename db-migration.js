@@ -109,6 +109,19 @@ function migrateCareerTreeDb(parsed, defaults, buildRequirements) {
   return { db, changed: JSON.stringify(parsed) !== JSON.stringify(db) };
 }
 
+function writeCareerTreeBackup(storage, backupKey, raw) {
+  try {
+    const existing = storage.getItem(backupKey);
+    if (existing == null) { storage.setItem(backupKey, raw); return true; }
+    if (existing === raw) return true;
+    for (let i = 1; i < 1000; i++) {
+      const key = backupKey + '_' + i;
+      if (storage.getItem(key) == null) { storage.setItem(key, raw); return true; }
+    }
+  } catch (_) {}
+  return false;
+}
+
 function loadCareerTreeDb(storage, options) {
   const { dbKey, backupKey, createDefault, buildRequirements } = options;
   const fallback = () => createDefault();
@@ -120,8 +133,7 @@ function loadCareerTreeDb(storage, options) {
   let parsed;
   try { parsed = JSON.parse(raw); }
   catch (error) {
-    let backupSaved = false;
-    try { if (storage.getItem(backupKey) == null) storage.setItem(backupKey, raw); backupSaved = true; } catch (_) {}
+    const backupSaved = writeCareerTreeBackup(storage, backupKey, raw);
     return { db: fallback(), warning: backupSaved ? 'Сохранённые данные повреждены. Исходная копия сохранена; изменения заблокированы, чтобы не перезаписать её.' : 'Сохранённые данные повреждены, резервную копию создать не удалось. Изменения заблокированы.', blocked: true, backupSaved };
   }
 
@@ -130,20 +142,15 @@ function loadCareerTreeDb(storage, options) {
     if (validationError) throw new Error(validationError);
     const result = migrateCareerTreeDb(parsed, fallback(), buildRequirements);
     if (result.changed) {
-      let backupSaved = false;
-      try {
-        if (storage.getItem(backupKey) == null) storage.setItem(backupKey, raw);
-        backupSaved = true;
-        storage.setItem(dbKey, JSON.stringify(result.db));
-      } catch (error) {
-        return { db: result.db, warning: backupSaved ? 'Миграция выполнена в памяти, но сохранить её не удалось. Старая копия сохранена.' : 'Миграция остановлена: резервную копию сохранить не удалось.', blocked: true, backupSaved };
-      }
+      const backupSaved = writeCareerTreeBackup(storage, backupKey, raw);
+      if (!backupSaved) return { db: fallback(), warning: 'Миграция остановлена: резервную копию сохранить не удалось.', blocked: true, backupSaved: false };
+      try { storage.setItem(dbKey, JSON.stringify(result.db)); }
+      catch (error) { return { db: result.db, warning: 'Миграция выполнена в памяти, но сохранить её не удалось. Старая копия сохранена.', blocked: true, backupSaved: true }; }
       return { db: result.db, warning: '', blocked: false, backupSaved };
     }
     return { db: result.db, warning: '', blocked: false, backupSaved: false };
   } catch (error) {
-    let backupSaved = false;
-    try { if (storage.getItem(backupKey) == null) storage.setItem(backupKey, raw); backupSaved = true; } catch (_) {}
+    const backupSaved = writeCareerTreeBackup(storage, backupKey, raw);
     return { db: fallback(), warning: (backupSaved ? 'Данные не прошли проверку (' + error.message + '). Исходная копия сохранена; изменения заблокированы.' : 'Данные не прошли проверку (' + error.message + '), резервная копия не создана; изменения заблокированы.'), blocked: true, backupSaved };
   }
 }
