@@ -68,10 +68,10 @@ const SKILL_SHORT_NAMES = {
 };
 
 const DEFAULT_ROLES = [
-  { id: 'backend',  name: 'Backend',  icon: '⚙️', color: '#0057FF' },
-  { id: 'frontend', name: 'Frontend', icon: '🎨', color: '#00C2FF' },
-  { id: 'qa',       name: 'QA',       icon: '🔍', color: '#10B981' },
-  { id: 'analytic', name: 'Analyst', icon: '📊', color: '#0EA5E9' },
+  { id: 'backend',  name: 'Backend',  icon: '⚙️', color: '#002435' },
+  { id: 'frontend', name: 'Frontend', icon: '🎨', color: '#17A5E4' },
+  { id: 'qa',       name: 'QA',       icon: '🔍', color: '#45B7E9' },
+  { id: 'analytic', name: 'Analyst', icon: '📊', color: '#7D838A' },
 ];
 
 const DEFAULT_GRADES = [
@@ -86,7 +86,7 @@ const DEFAULT_GRADES = [
   { id: 's3', name: 'S3', level: 9 },
 ];
 
-const GRADE_COLORS = ['#94A3B8', '#7896B5', '#5D88B0', '#70B8A0', '#46A984', '#2B8D6A', '#E8B94F', '#D79D27', '#BD7C12'];
+const GRADE_COLORS = ['#C3ECFF', '#9FDBF7', '#78CEF4', '#45B7E9', '#17A5E4', '#118CC5', '#0D719E', '#07516F', '#002435'];
 
 const ROLE_HARD_SKILLS = {
   backend:  ['algorithms','api_design','databases','architecture','backend_testing'],
