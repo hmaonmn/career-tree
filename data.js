@@ -86,6 +86,197 @@ const DEFAULT_GRADES = [
   { id: 's3', name: 'S3', level: 9 },
 ];
 
+const DEFAULT_CATEGORY_WEIGHTS = {
+  "qa": {
+    "j1": {
+      "Hard": 55,
+      "Soft": 20,
+      "Project": 25
+    },
+    "j2": {
+      "Hard": 55,
+      "Soft": 20,
+      "Project": 25
+    },
+    "j3": {
+      "Hard": 50,
+      "Soft": 20,
+      "Project": 30
+    },
+    "m1": {
+      "Hard": 45,
+      "Soft": 25,
+      "Project": 30
+    },
+    "m2": {
+      "Hard": 40,
+      "Soft": 25,
+      "Project": 35
+    },
+    "m3": {
+      "Hard": 35,
+      "Soft": 30,
+      "Project": 35
+    },
+    "s1": {
+      "Hard": 30,
+      "Soft": 30,
+      "Project": 40
+    },
+    "s2": {
+      "Hard": 25,
+      "Soft": 30,
+      "Project": 45
+    },
+    "s3": {
+      "Hard": 20,
+      "Soft": 30,
+      "Project": 50
+    }
+  },
+  "frontend": {
+    "j1": {
+      "Hard": 60,
+      "Soft": 20,
+      "Project": 20
+    },
+    "j2": {
+      "Hard": 60,
+      "Soft": 20,
+      "Project": 20
+    },
+    "j3": {
+      "Hard": 55,
+      "Soft": 20,
+      "Project": 25
+    },
+    "m1": {
+      "Hard": 50,
+      "Soft": 25,
+      "Project": 25
+    },
+    "m2": {
+      "Hard": 45,
+      "Soft": 25,
+      "Project": 30
+    },
+    "m3": {
+      "Hard": 40,
+      "Soft": 25,
+      "Project": 35
+    },
+    "s1": {
+      "Hard": 35,
+      "Soft": 25,
+      "Project": 40
+    },
+    "s2": {
+      "Hard": 30,
+      "Soft": 25,
+      "Project": 45
+    },
+    "s3": {
+      "Hard": 25,
+      "Soft": 25,
+      "Project": 50
+    }
+  },
+  "backend": {
+    "j1": {
+      "Hard": 60,
+      "Soft": 20,
+      "Project": 20
+    },
+    "j2": {
+      "Hard": 60,
+      "Soft": 20,
+      "Project": 20
+    },
+    "j3": {
+      "Hard": 55,
+      "Soft": 20,
+      "Project": 25
+    },
+    "m1": {
+      "Hard": 50,
+      "Soft": 25,
+      "Project": 25
+    },
+    "m2": {
+      "Hard": 45,
+      "Soft": 25,
+      "Project": 30
+    },
+    "m3": {
+      "Hard": 40,
+      "Soft": 25,
+      "Project": 35
+    },
+    "s1": {
+      "Hard": 35,
+      "Soft": 25,
+      "Project": 40
+    },
+    "s2": {
+      "Hard": 30,
+      "Soft": 25,
+      "Project": 45
+    },
+    "s3": {
+      "Hard": 25,
+      "Soft": 25,
+      "Project": 50
+    }
+  },
+  "analytic": {
+    "j1": {
+      "Hard": 40,
+      "Soft": 30,
+      "Project": 30
+    },
+    "j2": {
+      "Hard": 40,
+      "Soft": 30,
+      "Project": 30
+    },
+    "j3": {
+      "Hard": 35,
+      "Soft": 30,
+      "Project": 35
+    },
+    "m1": {
+      "Hard": 30,
+      "Soft": 35,
+      "Project": 35
+    },
+    "m2": {
+      "Hard": 25,
+      "Soft": 35,
+      "Project": 40
+    },
+    "m3": {
+      "Hard": 20,
+      "Soft": 35,
+      "Project": 45
+    },
+    "s1": {
+      "Hard": 20,
+      "Soft": 30,
+      "Project": 50
+    },
+    "s2": {
+      "Hard": 15,
+      "Soft": 30,
+      "Project": 55
+    },
+    "s3": {
+      "Hard": 15,
+      "Soft": 25,
+      "Project": 60
+    }
+  }
+};
+
 const GRADE_COLORS = ['#C3ECFF', '#9FDBF7', '#78CEF4', '#45B7E9', '#17A5E4', '#118CC5', '#0D719E', '#07516F', '#002435'];
 
 const ROLE_HARD_SKILLS = {
