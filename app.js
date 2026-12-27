@@ -1,8 +1,9 @@
 /* ============================================================
    Career Tree — приложение (auth + admin + employee)
    ============================================================ */
-const DB_KEY = 'career_tree_db_v3';
-const BACKUP_KEY = 'career_tree_db_backup_v3';
+const DB_KEY = 'career_tree_db_v4';
+const BACKUP_KEY = 'career_tree_db_backup_v4';
+const PREVIOUS_DB_KEYS = ['career_tree_db_v3','career_tree_db_v2'];
 const SESSION_KEY = 'career_tree_session_v2';
 
 let db = null;
@@ -15,16 +16,17 @@ let qualificationGradeId = null;
 let storageWarning = '';
 let storageBlocked = false;
 let qualificationTrackId = 'lead';
+let weightRoleId = null;
 
 /* ---------- DB ---------- */
 function createDefaultDb() {
- const config={schemaVersion:3,roles:DEFAULT_ROLES.map(r=>({...r})),grades:DEFAULT_GRADES.map(g=>({...g})),criteria:{},recommendations:{}};
+ const config={schemaVersion:4,roles:DEFAULT_ROLES.map(r=>({...r})),grades:DEFAULT_GRADES.map(g=>({...g})),criteria:{},recommendations:{},categoryWeights:JSON.parse(JSON.stringify(DEFAULT_CATEGORY_WEIGHTS))};
  config.roles.forEach(role=>{config.criteria[role.id]={};config.grades.forEach(grade=>config.criteria[role.id][grade.id]=buildDefaultRequirements(role.id,grade.level));});
  Object.keys(SKILL_CATALOG).forEach(id=>{const d=DEFAULT_RECOMMENDATIONS[id]||FALLBACK_RECOMMENDATION;config.recommendations[id]={low:[...d.low],mid:[...d.mid],high:[...d.high]};});
- return {schemaVersion:3,users:{},config};
+ return {schemaVersion:4,users:{},config};
 }
-function loadDb(){const r=loadCareerTreeDb(localStorage,{dbKey:DB_KEY,backupKey:BACKUP_KEY,createDefault:createDefaultDb,buildRequirements:buildDefaultRequirements});storageWarning=r.warning;storageBlocked=r.blocked;return r.db;}
-function saveDb(){if(storageBlocked){toast(storageWarning||'Сохранение заблокировано: проверьте резервную копию.');return false;}try{db.schemaVersion=3;db.config.schemaVersion=3;localStorage.setItem(DB_KEY,JSON.stringify(db));return true;}catch(error){storageWarning='Не удалось сохранить данные в браузере. Освободите место или экспортируйте резервную копию; изменения могут быть потеряны.';storageBlocked=true;showToast(storageWarning);renderStorageWarning();return false;}}
+function loadDb(){const storage={getItem(key){const current=localStorage.getItem(key);if(current!=null||key!==DB_KEY)return current;for(const oldKey of PREVIOUS_DB_KEYS){const legacy=localStorage.getItem(oldKey);if(legacy!=null)return legacy;}return null;},setItem(key,value){localStorage.setItem(key,value);},removeItem(key){localStorage.removeItem(key);}};const r=loadCareerTreeDb(storage,{dbKey:DB_KEY,backupKey:BACKUP_KEY,createDefault:createDefaultDb,buildRequirements:buildDefaultRequirements});storageWarning=r.warning;storageBlocked=r.blocked;return r.db;}
+function saveDb(){if(storageBlocked){toast(storageWarning||'Сохранение заблокировано: проверьте резервную копию.');return false;}try{db.schemaVersion=4;db.config.schemaVersion=4;localStorage.setItem(DB_KEY,JSON.stringify(db));return true;}catch(error){storageWarning='Не удалось сохранить данные в браузере. Освободите место или экспортируйте резервную копию; изменения могут быть потеряны.';storageBlocked=true;toast(storageWarning);renderStorageWarning();return false;}}
 function renderStorageWarning(){const el=document.getElementById('storage-warning');if(el){el.hidden=!storageWarning;el.textContent=storageWarning;}}
 /* ---------- Session ---------- */
 function loadSession() { try { const raw=localStorage.getItem(SESSION_KEY); return raw?JSON.parse(raw):null; } catch(error) { storageWarning=storageWarning||'Не удалось прочитать состояние входа в локальном хранилище.'; return null; } }
@@ -57,13 +59,13 @@ function getNextGrade(gradeId) {
   const index = sorted.findIndex(g => g.id === gradeId);
   return index >= 0 ? sorted[index + 1] || null : null;
 }
+function getCategoryWeights(roleId, gradeId) {
+  return db.config.categoryWeights?.[roleId]?.[gradeId]
+    || DEFAULT_CATEGORY_WEIGHTS[roleId]?.[gradeId]
+    || { Hard:50, Soft:25, Project:25 };
+}
 function positionReadiness(roleId, gradeId, skills) {
-  const req = getRequirements(roleId, gradeId);
-  const entries = Object.entries(req).filter(([, v]) => v > 0);
-  if (!entries.length) return 1;
-  let sum = 0;
-  for (const [s, r] of entries) sum += Math.min(1, (skills[s] || 0) / r);
-  return sum / entries.length;
+  return calculateWeightedReadiness(getRequirements(roleId, gradeId), skills, getCategoryWeights(roleId, gradeId), SKILL_CATALOG);
 }
 
 /* ---------- UI ---------- */
@@ -191,6 +193,8 @@ function renderAdmin() {
       </div>`;
   } else if (adminTab === 'criteria') {
     content = renderCriteriaEditor();
+  } else if (adminTab === 'weights') {
+    content = renderCategoryWeightsEditor();
   } else if (adminTab === 'recommendations') {
     content = renderRecommendationsTab();
   } else if (adminTab === 'import-export') {
@@ -203,10 +207,51 @@ function renderAdmin() {
       <button class="admin-nav-btn ${adminTab === 'roles' ? 'active' : ''}" data-admin-tab="roles">🎭 Роли</button>
       <button class="admin-nav-btn ${adminTab === 'grades' ? 'active' : ''}" data-admin-tab="grades">📊 Грейды</button>
       <button class="admin-nav-btn ${adminTab === 'criteria' ? 'active' : ''}" data-admin-tab="criteria">🎯 Критерии</button>
+      <button class="admin-nav-btn ${adminTab === 'weights' ? 'active' : ''}" data-admin-tab="weights">⚖️ Веса навыков</button>
       <button class="admin-nav-btn ${adminTab === 'recommendations' ? 'active' : ''}" data-admin-tab="recommendations">💡 Рекомендации</button>
       <button class="admin-nav-btn ${adminTab === 'import-export' ? 'active' : ''}" data-admin-tab="import-export">📥 Импорт / Экспорт</button>
     </div>
     ${content}`;
+}
+
+/* ---------- Grade category weights ---------- */
+function renderCategoryWeightsEditor() {
+  const roles=db.config.roles, grades=getSortedGrades();
+  if(!roles.length||!grades.length)return '<div class="card"><p class="muted">Сначала настройте роли и канонические грейды.</p></div>';
+  if(!weightRoleId||!getRoleById(weightRoleId))weightRoleId=roles[0].id;
+  const role=getRoleById(weightRoleId);
+  const rows=grades.map(grade=>{
+    const values=getCategoryWeights(role.id,grade.id);
+    return '<tr data-weight-row="'+grade.id+'"><th scope="row">'+escapeHtml(grade.name)+'</th>'+['Hard','Soft','Project'].map(category=>'<td class="num"><label class="sr-only" for="weight-'+grade.id+'-'+category+'">'+escapeHtml(role.name)+' '+escapeHtml(grade.name)+' '+category+'</label><input id="weight-'+grade.id+'-'+category+'" type="number" min="0" max="100" step="1" value="'+Number(values[category])+'" data-weight-grade="'+grade.id+'" data-category-weight="'+category+'"><span>%</span></td>').join('')+'</tr>';
+  }).join('');
+  return `<div class="card">
+    <h2>Веса категорий по роли и грейду</h2>
+    <p class="muted">Базовые доли Hard, Soft и Project Skills для числовой самооценки. В каждой строке сумма должна быть 100%. Матрица квалификации оценивается отдельно.</p>
+    <div class="admin-selector"><label>Роль<select id="weights-role-select">${roles.map(r=>'<option value="'+escapeHtml(r.id)+'"'+(r.id===role.id?' selected':'')+'>'+escapeHtml(r.name)+'</option>').join('')}</select></label></div>
+    <div class="weight-table-wrap"><table class="weights-table"><thead><tr><th>Грейд</th><th>Hard</th><th>Soft</th><th>Project</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <p class="small muted">Внутри категории вес каждого навыка рассчитывается пропорционально требуемому уровню этого грейда. Навыки с требованием 0 исключаются; если в категории нет требований, её вес перераспределяется между активными категориями.</p>
+    <button class="btn btn-primary" data-save-category-weights>Сохранить веса роли</button>
+  </div>`;
+}
+function saveCategoryWeights() {
+  const next={};
+  for(const grade of getSortedGrades()) {
+    next[grade.id]={};
+    for(const category of ['Hard','Soft','Project']) {
+      const input=document.querySelector('[data-weight-grade="'+grade.id+'"][data-category-weight="'+category+'"]');
+      const value=Number(input?.value);
+      if(!Number.isFinite(value)||value<0||value>100){toast('Укажите для '+grade.name+' значения от 0 до 100.');return;}
+      next[grade.id][category]=value;
+    }
+    const sum=next[grade.id].Hard+next[grade.id].Soft+next[grade.id].Project;
+    if(sum!==100){toast('Сумма весов для '+grade.name+' должна быть ровно 100%.');return;}
+  }
+  db.config.categoryWeights ||= {};
+  const hadPrevious=Object.prototype.hasOwnProperty.call(db.config.categoryWeights,weightRoleId);
+  const old=hadPrevious?JSON.parse(JSON.stringify(db.config.categoryWeights[weightRoleId])):null;
+  db.config.categoryWeights[weightRoleId]=next;
+  if(!saveDb()){if(hadPrevious)db.config.categoryWeights[weightRoleId]=old;else delete db.config.categoryWeights[weightRoleId];return;}
+  toast('Веса роли сохранены');renderAdmin();
 }
 
 /* ---------- Criteria editor ---------- */
@@ -438,6 +483,7 @@ function exportConfig() {
     roles: db.config.roles,
     criteria: db.config.criteria,
     recommendations: db.config.recommendations,
+    categoryWeights: db.config.categoryWeights,
   }, `career-tree-config-${Date.now()}.json`);
   toast('Конфигурация экспортирована');
 }
@@ -514,6 +560,7 @@ function validateImportedConfig(data) {
   if (!Array.isArray(data.roles)  || !data.roles.length)  return { ok: false, error: 'Поле "roles" должно быть непустым массивом' };
   if (typeof data.criteria !== 'object' || data.criteria === null) return { ok: false, error: 'Поле "criteria" обязательно (объект)' };
   if (data.recommendations && typeof data.recommendations !== 'object') return { ok: false, error: 'Поле "recommendations" должно быть объектом' };
+  if (data.categoryWeights) { const weightError=validateCategoryWeightSet(data.categoryWeights); if(weightError)return {ok:false,error:weightError}; }
   const canonical = DEFAULT_GRADES.map(g => g.id);
   if (data.grades.length !== 9 || canonical.some(id => !data.grades.some(g => g.id === id)) || new Set(data.grades.map(g => g.id)).size !== 9) return { ok:false, error:'Импорт должен содержать ровно девять канонических грейдов J1–J3, M1–M3, S1–S3.' };
   for (const g of data.grades) {
@@ -562,6 +609,8 @@ function applyImport(mode) {
     db.config.grades = DEFAULT_GRADES.map(g => ({ ...g }));
     db.config.criteria = data.criteria;
     if (data.recommendations) db.config.recommendations = data.recommendations;
+    if (data.categoryWeights) db.config.categoryWeights = data.categoryWeights;
+    else db.config.categoryWeights = JSON.parse(JSON.stringify(DEFAULT_CATEGORY_WEIGHTS));
     Object.values(db.users).forEach(u => {
       if (u.roleId  && !getRoleById(u.roleId))   u.roleId  = null;
       if (u.gradeId && !getGradeById(u.gradeId)) u.gradeId = null;
@@ -575,6 +624,7 @@ function applyImport(mode) {
         db.config.criteria[roleId][gradeId] = { ...(db.config.criteria[roleId][gradeId] || {}), ...skillMap };
       });
     });
+    if (data.categoryWeights) { db.config.categoryWeights ||= {}; Object.entries(data.categoryWeights).forEach(([roleId, byGrade]) => { db.config.categoryWeights[roleId] ||= {}; Object.entries(byGrade).forEach(([gradeId, values]) => { db.config.categoryWeights[roleId][gradeId] = { ...values }; }); }); }
     if (data.recommendations) {
       if (!db.config.recommendations) db.config.recommendations = {};
       Object.entries(data.recommendations).forEach(([skillId, levels]) => {
@@ -676,6 +726,7 @@ function onAdminClick(e) {
   const editGradeBtn = e.target.closest('[data-edit-grade]');
   if (editGradeBtn) { editGrade(editGradeBtn.dataset.editGrade); return; }
 
+  if (e.target.closest('[data-save-category-weights]')) { saveCategoryWeights(); return; }
   if (e.target.closest('[data-save-criteria]')) { saveCriteria(); return; }
   if (e.target.closest('[data-reset-criteria]')) { resetCriteriaForRole(); return; }
 
@@ -694,6 +745,7 @@ function onAdminClick(e) {
 
 /* ---------- Criteria role switcher ---------- */
 function onAdminChange(e) {
+  if (e.target.id === 'weights-role-select') { weightRoleId=e.target.value; renderAdmin(); return; }
   if (e.target.id === 'criteria-role-select') {
     criteriaRoleId = e.target.value;
     renderAdmin();
