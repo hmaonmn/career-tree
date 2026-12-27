@@ -354,3 +354,5 @@ main { flex: 1; padding: 28px 32px; max-width: 1300px; width: 100%; margin: 0 au
 .cell-pos.next{outline:2px solid #7c3aed;outline-offset:-2px;background:#f5f3ff}.cell-pos.next .pos-label{color:#6d28d9;font-weight:700}
 
 .storage-warning{margin:12px auto;max-width:1180px;padding:12px 16px;border:1px solid #d88b27;border-radius:10px;background:#fff7e8;color:#70470b;font-size:14px}.storage-warning[hidden]{display:none}.note-info{padding:10px 12px;border-left:3px solid #477fa5;background:#eef6fa;border-radius:6px;color:#36566a;font-size:13px}.qualification-item p{white-space:pre-line}
+
+.gap-card p,.gap-card li{white-space:pre-line}
