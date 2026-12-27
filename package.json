@@ -1,0 +1,13 @@
+{
+  "name": "career-tree",
+  "version": "1.0.0",
+  "private": true,
+  "scripts": {
+    "test": "node --test tests/*.test.cjs",
+    "check": "node --check app.js && node --check data.js && node --check db-migration.js && node --check qualification-rubrics.js && node --check analyst-rubric.js",
+    "test:ui": "node tests/ui-smoke.cjs"
+  },
+  "devDependencies": {
+    "playwright": "^1.50.0"
+  }
+}
