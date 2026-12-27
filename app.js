@@ -833,7 +833,7 @@ function renderWizard() {
     const soft = entries.filter(([id]) => SKILL_CATALOG[id]?.group === 'Soft');
     const proj = entries.filter(([id]) => SKILL_CATALOG[id]?.group === 'Project');
     const slider = ([id, required]) => {
-      const cur = (wizard.skills[id] !== undefined) ? wizard.skills[id] : Math.round(required * 0.6);
+      const cur = (wizard.skills[id] !== undefined) ? wizard.skills[id] : Math.max(0, Math.min(100, Math.round(Number(required) || 0)));
       return `<div class="slider-row">
         <label title="${escapeHtml(SKILL_CATALOG[id]?.name || id)}">${SKILL_SHORT_NAMES[id] || id} <span class="muted small">(треб. ${required}%)</span></label>
         <input type="range" min="0" max="100" value="${cur}" data-wizard-skill="${id}">
@@ -950,6 +950,89 @@ function showUserApp() {
   else if (tab === 'qualification') renderQualification();
   else if (tab === 'plan') renderPlan();
   else if (tab === 'feed') renderFeed();
+}
+
+function renderRadar() {
+  const u = getCurrentUser();
+  if (!u) return;
+  const panel = document.getElementById('radar');
+  const role = getRoleById(u.roleId);
+  const grades = getSortedGrades();
+  const currentIndex = grades.findIndex(g => g.id === u.gradeId);
+  const currentGrade = currentIndex >= 0 ? grades[currentIndex] : null;
+  if (!role || !currentGrade) {
+    panel.innerHTML = '<div class="card"><h2>Роза навыков</h2><p class="muted">Выберите роль и грейд в профиле, чтобы построить график.</p></div>';
+    return;
+  }
+
+  const gradeSeries = [
+    { grade: grades[currentIndex - 1], kind: 'prev', label: 'Грейд −1' },
+    { grade: currentGrade, kind: 'current', label: 'Текущий грейд' },
+    { grade: grades[currentIndex + 1], kind: 'next', label: 'Грейд +1' }
+  ].filter(item => item.grade);
+  const requirements = Object.fromEntries(gradeSeries.map(item => [
+    item.grade.id, getRequirements(role.id, item.grade.id)
+  ]));
+  const skillIds = [...new Set(gradeSeries.flatMap(item =>
+    Object.entries(requirements[item.grade.id])
+      .filter(([, value]) => Number(value) > 0)
+      .map(([id]) => id)
+  ))];
+  if (!skillIds.length) {
+    panel.innerHTML = '<div class="card"><h2>Роза навыков</h2><p class="muted">Для выбранной роли и грейда пока нет числовых требований для построения графика.</p></div>';
+    return;
+  }
+
+  const cx = 300, cy = 270, radius = 175, labelRadius = 222;
+  const polar = (index, value, outer = radius) => {
+    const angle = -Math.PI / 2 + (Math.PI * 2 * index / skillIds.length);
+    const r = outer * Math.max(0, Math.min(100, Number(value) || 0)) / 100;
+    return [cx + Math.cos(angle) * r, cy + Math.sin(angle) * r];
+  };
+  const polygonPoints = values => skillIds.map((id, index) =>
+    polar(index, values[id] || 0).map(n => n.toFixed(1)).join(',')
+  ).join(' ');
+  const grid = [20, 40, 60, 80, 100].map(level => {
+    const points = skillIds.map((_, index) =>
+      polar(index, level).map(n => n.toFixed(1)).join(',')
+    ).join(' ');
+    const label = polar(0, level, radius + 16);
+    return '<polygon class="radar-grid" points="' + points + '"></polygon>' +
+      '<text class="radar-grid-label" x="' + label[0].toFixed(1) + '" y="' + label[1].toFixed(1) + '">' + level + '</text>';
+  }).join('');
+  const axes = skillIds.map((id, index) => {
+    const end = polar(index, 100);
+    const label = polar(index, 100, labelRadius);
+    const anchor = label[0] < cx - 8 ? 'end' : label[0] > cx + 8 ? 'start' : 'middle';
+    const name = SKILL_SHORT_NAMES[id] || SKILL_CATALOG[id]?.name || id;
+    return '<line class="radar-axis" x1="' + cx + '" y1="' + cy + '" x2="' + end[0].toFixed(1) + '" y2="' + end[1].toFixed(1) + '"></line>' +
+      '<text class="radar-label" text-anchor="' + anchor + '" x="' + label[0].toFixed(1) + '" y="' + (label[1] + 3).toFixed(1) + '">' + escapeHtml(name) + '</text>';
+  }).join('');
+  const selfValues = Object.fromEntries(skillIds.map(id => [id, Number(u.skills?.[id]) || 0]));
+  const selfShape = '<polygon class="radar-series radar-self" data-radar-series="self" aria-label="Самооценка" points="' + polygonPoints(selfValues) + '"></polygon>';
+  const colors = { prev: '#7D838A', current: '#17A5E4', next: '#45B7E9' };
+  const gradeShapes = gradeSeries.map(item => {
+    const vals = requirements[item.grade.id];
+    return '<polygon class="radar-series radar-' + item.kind + '" data-radar-series="' + item.kind + '" data-radar-grade="' + item.grade.id + '" style="--series-color:' + colors[item.kind] + '" points="' + polygonPoints(vals) + '"></polygon>';
+  }).join('');
+  const legend = gradeSeries.map(item =>
+    '<li class="radar-legend-entry"><span class="radar-legend-swatch radar-swatch-' + item.kind + '" aria-hidden="true"></span><span>' +
+    item.label + ' · ' + escapeHtml(item.grade.name) + '</span></li>'
+  ).join('');
+  const tableRows = skillIds.map(id => {
+    const name = SKILL_SHORT_NAMES[id] || SKILL_CATALOG[id]?.name || id;
+    const values = gradeSeries.map(item =>
+      '<td>' + (requirements[item.grade.id][id] == null ? '—' : Number(requirements[item.grade.id][id]) + '%') + '</td>'
+    ).join('');
+    return '<tr><th scope="row">' + escapeHtml(name) + '</th><td>' + selfValues[id] + '%</td>' + values + '</tr>';
+  }).join('');
+  const headers = gradeSeries.map(item => '<th>' + item.label + '</th>').join('');
+
+  panel.innerHTML = '<div class="card"><div class="section-head"><div><h2>Роза навыков</h2><p class="muted">Сравнение самооценки с уровнями навыков в матрице грейдов.</p></div></div>' +
+    '<div class="radar-layout"><div class="radar-wrap"><svg class="radar-svg" viewBox="0 0 600 540" role="img" aria-label="График самооценки навыков и требований грейдов">' +
+    '<g>' + grid + axes + gradeShapes + selfShape + '</g></svg></div>' +
+    '<div><ul class="radar-legend">' + legend + '</ul><p class="radar-note">Самооценка — числовая оценка сотрудника. Контур грейда показывает уровни из матрицы; график помогает сравнивать навыки и сам по себе не подтверждает квалификацию.</p>' +
+    '<div class="radar-table-wrap"><table class="radar-table"><thead><tr><th>Навык</th><th>Самооценка</th>' + headers + '</tr></thead><tbody>' + tableRows + '</tbody></table></div></div></div></div>';
 }
 
 function renderProfile() {
