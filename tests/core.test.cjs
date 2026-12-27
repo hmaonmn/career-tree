@@ -159,3 +159,17 @@ test('application exposes profile, qualification and map flows and local-demo wa
   assert.match(html, /id="map"/);
   assert.doesNotMatch(app, /admin \/ admin|hashPassword|onAuthSubmit/);
 });
+
+
+test('reviewer workflow supports editable tests, deadline assignments, answers and stored results', () => {
+  const app = fs.readFileSync('app.js', 'utf8');
+  const html = fs.readFileSync('index.html', 'utf8');
+  const review = fs.readFileSync('review.js', 'utf8');
+  assert.match(app, /mode === 'reviewer'/);
+  assert.match(html, /data-tab="reviews"/);
+  assert.match(html, /id="reviewer"/);
+  assert.match(review, /function saveReviewerTest\(/);
+  assert.match(review, /function assignReviewerTest\(/);
+  assert.match(review, /function submitReviewAttempt\(/);
+  assert.match(review, /testSnapshot/);
+});
