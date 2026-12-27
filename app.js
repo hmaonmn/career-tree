@@ -1254,6 +1254,7 @@ function renderQualification() {
       + section.items.map(item => '<article class="qualification-item"><h4>' + escapeHtml(item.name) + '</h4>'
         + '<p>' + escapeHtml(item.levels[selected.id] || 'Критерий не указан в документе.') + '</p></article>').join('')
       + '</div></section>').join('')
+    + (matrix.notes?.length ? '<p class="qualification-note">' + matrix.notes.map(escapeHtml).join(' ') + '</p>' : '')
     + '</div>';
 }
 
