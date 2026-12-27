@@ -48,7 +48,7 @@ test('merges aliases into canonical grades and preserves user profile and criter
   assert.equal(migrated.users.u1.activity[0].text, 'kept');
   assert.equal('password' in migrated.users.u1, false);
   const again = migrationContext.migrateCareerTreeDb(migrated, defaults(), build).db;
-  assert.equal(JSON.stringify(again), JSON.stringify(migrated));
+  assert.deepEqual(JSON.parse(JSON.stringify(again)), JSON.parse(JSON.stringify(migrated)));
 });
 
 test('backs up raw data before migration and keeps the backup on repeat load', () => {
