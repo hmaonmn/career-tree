@@ -350,3 +350,5 @@ main { flex: 1; padding: 28px 32px; max-width: 1300px; width: 100%; margin: 0 au
 .rec-item { display: flex; gap: 6px; align-items: center; }
 .rec-item input { flex: 1; padding: 8px 12px; border-radius: 8px; border: 1px solid var(--border); background: var(--card); color: var(--text); font-family: inherit; font-size: 13px; outline: none; }
 .rec-item input:focus { border-color: var(--biv-blue); box-shadow: 0 0 0 3px var(--biv-blue-soft); }
+
+.cell-pos.next{outline:2px solid #7c3aed;outline-offset:-2px;background:#f5f3ff}.cell-pos.next .pos-label{color:#6d28d9;font-weight:700}
