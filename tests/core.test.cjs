@@ -71,6 +71,19 @@ test('corrupt data is backed up and cannot be silently overwritten', () => {
   assert.match(result.warning, /повреждены|повреждены|проверку/);
 });
 
+test('incomplete profile data is backed up and blocks migration', () => {
+  const damaged = defaults();
+  damaged.users = { broken: null };
+  const raw = JSON.stringify(damaged);
+  const storage = new Map([['db', raw]]);
+  const adapter = { getItem:k=>storage.has(k)?storage.get(k):null, setItem:(k,v)=>storage.set(k,v) };
+  const result = migrationContext.loadCareerTreeDb(adapter, { dbKey:'db', backupKey:'backup', createDefault:defaults, buildRequirements:build });
+  assert.equal(result.blocked, true);
+  assert.equal(storage.get('db'), raw);
+  assert.equal(storage.get('backup'), raw);
+  assert.match(result.warning, /повреждён|повреждены|проверку/);
+});
+
 test('qualification matrices have nine grades and unique section/name records with grade values', () => {
   for (const roleId of ['qa','frontend','backend']) {
     const matrix = rubricContext.matrices[roleId];
