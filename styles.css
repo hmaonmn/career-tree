@@ -252,6 +252,22 @@ main { flex: 1; padding: 28px 32px; max-width: 1300px; width: 100%; margin: 0 au
 .radar-svg { width: 100%; max-width: 560px; height: auto; display: block; }
 .legend-v { flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .dot.radar-user { background: var(--biv-blue); box-shadow: 0 0 0 3px var(--biv-blue-soft); }
+.radar-grid { fill: none; stroke: var(--border); stroke-width: 1; }
+.radar-grid-label { font-size: 10px; fill: var(--muted); text-anchor: middle; }
+.radar-axis { stroke: var(--border); stroke-width: 1; }
+.radar-label { font-size: 10px; fill: var(--text); font-weight: 600; }
+.radar-series { stroke: var(--series-color, var(--biv-navy)); stroke-width: 2; stroke-linejoin: round; fill: var(--series-color, var(--biv-navy)); fill-opacity: .08; }
+.radar-prev { --series-color: #7D838A; stroke-dasharray: 3 4; fill-opacity: .025; }
+.radar-current { --series-color: #17A5E4; stroke-width: 3; fill-opacity: .06; }
+.radar-next { --series-color: #45B7E9; stroke-dasharray: 7 4; fill-opacity: .035; }
+.radar-self { --series-color: #002435; stroke-width: 2.5; stroke-dasharray: 5 3; fill-opacity: .1; }
+.radar-legend { list-style: none; padding: 0; margin: 0 0 12px; display: grid; gap: 8px; }
+.radar-legend-entry { display: flex; align-items: center; gap: 10px; font-size: 12px; font-weight: 600; }
+.radar-legend-swatch { display: inline-block; width: 22px; height: 0; border-top: 3px solid; flex: none; }
+.radar-swatch-prev { border-color: #7D838A; border-top-style: dotted; }
+.radar-swatch-current { border-color: #17A5E4; }
+.radar-swatch-next { border-color: #45B7E9; border-top-style: dashed; }
+.radar-note { color: var(--muted); font-size: 12px; margin: 0 0 14px; }
 .radar-table-wrap { overflow-x: auto; }
 .qualification-head { align-items: flex-start; }
 .qualification-picker { display: grid; gap: 6px; min-width: 120px; color: var(--muted); font-size: 12px; font-weight: 700; }

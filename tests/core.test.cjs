@@ -143,6 +143,10 @@ test('application exposes profile, qualification and map flows and local-demo wa
   const app = fs.readFileSync('app.js', 'utf8');
   const html = fs.readFileSync('index.html', 'utf8');
   assert.match(app, /function renderProfile\(/);
+  assert.match(app, /function renderRadar\(/);
+  assert.match(app, /data-radar-grade/);
+  assert.match(app, /Math\.round\(Number\(required\) \|\| 0\)/);
+  assert.doesNotMatch(app, /required \* 0\.6/);
   assert.match(app, /function renderQualification\(/);
   assert.match(app, /function renderMap\(/);
   assert.match(app, /function renderCategoryWeightsEditor\(/);

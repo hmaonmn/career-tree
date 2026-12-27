@@ -30,10 +30,24 @@ async function main() {
     await page.getByRole('button',{name:'Создать демонстрационный профиль'}).click();
     await page.locator('#onboarding [data-wizard-next]').click();
     await page.locator('[data-wizard-role="qa"]').click();
-    await page.locator('[data-wizard-grade="j1"]').click();
+    await page.locator('[data-wizard-grade="m1"]').click();
     await page.locator('#onboarding [data-wizard-next]').click();
+    const firstSkill = page.locator('#onboarding [data-wizard-skill]').first();
+    const skillId = await firstSkill.getAttribute('data-wizard-skill');
+    const sliderValue = Number(await firstSkill.getAttribute('value'));
+    const requiredValue = await page.evaluate(id => {
+      const db = JSON.parse(localStorage.getItem('career_tree_db_v4'));
+      return db.config.criteria.qa.m1[id];
+    }, skillId);
+    if (sliderValue !== Math.round(Number(requiredValue) || 0)) throw new Error('Ползунок нового профиля M1 не установлен на базовое значение требования ('+skillId+').');
     await page.locator('[data-wizard-finish]').click();
     await page.locator('#profile.active h2').first().waitFor();
+    await page.locator('[data-tab="radar"]').click();
+    await page.locator('#radar.active .radar-svg').waitFor();
+    const radarGradeIds = await page.locator('#radar.active [data-radar-grade]').evaluateAll(nodes => nodes.map(node => node.getAttribute('data-radar-grade')));
+    if (JSON.stringify(radarGradeIds) !== JSON.stringify(['j3','m1','m2'])) throw new Error('Роза навыков должна показывать требования J3, M1 и M2.');
+    const legendGrades = await page.locator('#radar.active .radar-legend-entry').allTextContents();
+    if (legendGrades.length !== 3 || !legendGrades[0].includes('J3') || !legendGrades[1].includes('M1') || !legendGrades[2].includes('M2')) throw new Error('Легенда розы навыков показывает неверный набор грейдов.');
     await page.locator('[data-tab="qualification"]').click();
     await page.locator('#qualification.active h2').first().waitFor();
     const cards=await page.locator('#qualification .qualification-item').count();
@@ -54,7 +68,7 @@ async function main() {
     const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('career_tree_db_v4')).config.categoryWeights.qa.j1);
     if(saved.Hard!==56||saved.Soft!==20||saved.Project!==24) throw new Error('Веса не сохранились в профиле локального демо.');
     if(errors.length) throw new Error('Ошибки страницы: '+errors.join('; '));
-    process.stdout.write('UI smoke passed: profile, QA qualification, map, and editable category weights. '+base+'\\n');
+    process.stdout.write('UI smoke passed: M1 baseline sliders, radar chart and legend, QA qualification, map, and editable category weights. '+base+'\\n');
   } finally { await browser.close();if(server)await new Promise(resolve=>server.close(resolve)); }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
