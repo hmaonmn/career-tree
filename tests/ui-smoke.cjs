@@ -89,6 +89,8 @@ async function main() {
     await page.locator('.review-attempt-question input[type=radio][value="0"]').check();
     await page.locator('#review-attempt-form button[type=submit]').click();
     await page.getByText('Результат: 1 из 1 (100%)').waitFor();
+    await page.reload({waitUntil:'networkidle'});
+    await page.locator('#profile.active h2').first().waitFor();
 
     await page.locator('#logout-btn').click();
     await page.locator('[data-demo-reviewer]').click();
