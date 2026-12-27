@@ -33,9 +33,9 @@ async function main() {
     await page.locator('[data-wizard-grade="j1"]').click();
     await page.locator('#onboarding [data-wizard-next]').click();
     await page.locator('[data-wizard-finish]').click();
-    await page.locator('#profile.active h2').waitFor();
+    await page.locator('#profile.active h2').first().waitFor();
     await page.locator('[data-tab="qualification"]').click();
-    await page.locator('#qualification.active h2').waitFor();
+    await page.locator('#qualification.active h2').first().waitFor();
     const cards=await page.locator('#qualification .qualification-item').count();
     if(cards!==23) throw new Error('Ожидалось 23 уникальных QA-критерия, найдено '+cards);
     await page.locator('[data-tab="map"]').click();
