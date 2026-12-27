@@ -33,7 +33,7 @@ test('merges aliases into canonical grades and preserves user profile and criter
   db.users = { u1: { id:'u1', name:'Example', email:'old@example.test', password:'legacy-hash', gradeId:'Junior1', roleId:'qa', skills:{js_ts:64}, goals:[{id:'g1'}], activity:[{text:'kept'}] } };
   const migrated = migrationContext.migrateCareerTreeDb(db, defaults(), build).db;
   assert.deepEqual(Array.from(migrated.config.grades, g => g.id), grades);
-  assert.deepEqual(JSON.parse(JSON.stringify(migrated.config.criteria.qa.j1)), { baseline:1, alpha:7, beta:8 });
+  assert.deepEqual(JSON.parse(JSON.stringify(migrated.config.criteria.qa.j1)), { base:1, alpha:7, beta:8 });
   assert.equal(migrated.config.criteria.qa.s3.gamma, 9);
   assert.equal(migrated.users.u1.gradeId, 'j1');
   assert.equal(migrated.users.u1.skills.js_ts, 64);
