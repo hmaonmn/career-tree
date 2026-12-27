@@ -925,9 +925,9 @@ function renderProfile() {
           </div>
         </div>
       </div>
-      <h3 style="margin-top:20px">Готовность к текущей позиции</h3>
+      <h3 style="margin-top:20px">Числовая самооценка для текущего грейда</h3>
       <div class="progress-big"><div style="width:${Math.round(readiness * 100)}%"></div></div>
-      <p class="muted small">${Math.round(readiness * 100)}% требований грейда выполнено</p>
+      <p class="muted small">${Math.round(readiness * 100)}% числовых целей навыков · не оценка квалификации</p>
     </div>
 
     <div class="card">
@@ -1039,11 +1039,11 @@ function openPositionModal(roleId, gradeId) {
   openModal(`
     <div class="modal-head">
       <div class="modal-icon" style="background:var(--biv-blue-soft)">${role.icon}</div>
-      <div><h3>${escapeHtml(grade.name)} ${escapeHtml(role.name)}</h3><p class="muted small" style="margin:0">Готовность ${Math.round(rdy * 100)}%</p></div>
+      <div><h3>${escapeHtml(grade.name)} ${escapeHtml(role.name)}</h3><p class="muted small" style="margin:0">Числовая самооценка ${Math.round(rdy * 100)}%</p></div>
     </div>
     <div class="progress-big"><div style="width:${Math.round(rdy * 100)}%"></div></div>
-    <h3 style="margin-top:20px">Что подтянуть</h3>
-    ${gaps.length === 0 ? '<p class="muted">Все требования выполнены 🎉</p>' : `
+    <p class="note-info">Процент — только числовая самооценка навыков, а не подтверждение квалификации.</p><h3 style="margin-top:20px">Числовые навыки для развития</h3>
+    ${gaps.length === 0 ? '<p class="muted">Числовые цели навыков выполнены; качественные критерии оцените отдельно.</p>' : `
       <div class="gap-list">
         ${gaps.map(g => {
           const recs = getRecommendationsForSkill(g.skillId, g.current, g.required, db.config.recommendations);
