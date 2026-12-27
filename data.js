@@ -20,6 +20,11 @@ const SKILL_CATALOG = {
   ml:               { name: 'Машинное обучение',            group: 'Hard' },
   statistics:       { name: 'Статистика',                   group: 'Hard' },
   visualization:    { name: 'Визуализация данных',          group: 'Hard' },
+  business_analysis:{ name: 'Анализ и формирование требований', group: 'Hard' },
+  modeling:         { name: 'Моделирование процессов и систем', group: 'Hard' },
+  analyst_tools:    { name: 'Инструменты аналитика',        group: 'Hard' },
+  data_formats:     { name: 'JSON / XML',                   group: 'Hard' },
+  learning_agility: { name: 'Обучаемость и адаптация',      group: 'Soft' },
   discovery:        { name: 'Product Discovery',            group: 'Hard' },
   analytics:        { name: 'Продуктовая аналитика',        group: 'Hard' },
   roadmap:          { name: 'Roadmap-планирование',         group: 'Hard' },
@@ -49,7 +54,9 @@ const SKILL_SHORT_NAMES = {
   html_css: 'HTML/CSS',        js_ts: 'JS/TS',              ui_ux: 'UI/UX',
   frontend_perf: 'Performance', accessibility: 'A11y',
   sql: 'SQL',                  python: 'Python',            ml: 'ML',
-  statistics: 'Статистика',    visualization: 'Визуализация',
+  statistics: 'Статистика',    visualization: 'Визуализация', business_analysis: 'Анализ требований',
+  modeling: 'Моделирование', analyst_tools: 'Инструменты', data_formats: 'JSON/XML',
+  learning_agility: 'Обучаемость',
   discovery: 'Discovery',      analytics: 'Аналитика',      roadmap: 'Roadmap',
   stakeholder: 'Стейкхолдеры', metrics: 'Метрики',
   test_design: 'Тест-дизайн',  automation: 'Автотесты',
@@ -65,23 +72,31 @@ const DEFAULT_ROLES = [
   { id: 'backend',  name: 'Backend',  icon: '⚙️', color: '#0057FF' },
   { id: 'frontend', name: 'Frontend', icon: '🎨', color: '#00C2FF' },
   { id: 'qa',       name: 'QA',       icon: '🔍', color: '#10B981' },
-  { id: 'analytic', name: 'Analytic', icon: '📊', color: '#0EA5E9' },
+  { id: 'analytic', name: 'Analyst', icon: '📊', color: '#0EA5E9' },
 ];
 
 const DEFAULT_GRADES = [
-  { id: 'junior', name: 'Junior', level: 1 },
-  { id: 'middle', name: 'Middle', level: 2 },
-  { id: 'senior', name: 'Senior', level: 3 },
+  { id: 'j1', name: 'J1', level: 1 },
+  { id: 'j2', name: 'J2', level: 2 },
+  { id: 'j3', name: 'J3', level: 3 },
+  { id: 'm1', name: 'M1', level: 4 },
+  { id: 'm2', name: 'M2', level: 5 },
+  { id: 'm3', name: 'M3', level: 6 },
+  { id: 's1', name: 'S1', level: 7 },
+  { id: 's2', name: 'S2', level: 8 },
+  { id: 's3', name: 'S3', level: 9 },
 ];
+
+const GRADE_COLORS = ['#94A3B8', '#7896B5', '#5D88B0', '#70B8A0', '#46A984', '#2B8D6A', '#E8B94F', '#D79D27', '#BD7C12'];
 
 const ROLE_HARD_SKILLS = {
   backend:  ['algorithms','api_design','databases','architecture','backend_testing'],
   frontend: ['html_css','js_ts','ui_ux','frontend_perf','accessibility'],
   qa:       ['test_design','automation','api_testing','perf_testing'],
-  analytic: ['sql','python','ml','statistics','visualization'],
+  analytic: ['business_analysis','modeling','analyst_tools','sql','data_formats','architecture','api_design','stakeholder','discovery'],
 };
 
-const SOFT_SKILLS = ['communication','ownership','mentoring','teamwork','systems_thinking'];
+const SOFT_SKILLS = ['communication','ownership','mentoring','teamwork','systems_thinking','learning_agility'];
 const PROJECT_SKILLS = ['project_planning','estimation','risk_management','requirements','delivery','quality','documentation'];
 
 /* ============================================================
@@ -283,10 +298,21 @@ function allHardSkills() {
 }
 
 function defaultLevelForGrade(group, gradeLevel) {
-  const lvl = gradeLevel - 1;
-  if (group === 'Hard') return Math.min(95, 30 + lvl * 22);
-  if (group === 'Soft') return Math.min(92, 35 + lvl * 18);
-  return Math.min(90, 30 + lvl * 20);
+  const anchors = {
+    Hard: [[1, 30], [4, 52], [7, 74], [9, 95]],
+    Soft: [[1, 35], [4, 53], [7, 71], [9, 92]],
+    Project: [[1, 30], [4, 50], [7, 70], [9, 90]],
+  }[group] || [[1, 30], [4, 50], [7, 70], [9, 90]];
+  const level = Math.max(1, Math.min(9, Number(gradeLevel) || 1));
+  for (let i = 0; i < anchors.length - 1; i++) {
+    const [startLevel, startValue] = anchors[i];
+    const [endLevel, endValue] = anchors[i + 1];
+    if (level <= endLevel) {
+      const ratio = (level - startLevel) / (endLevel - startLevel);
+      return Math.round(startValue + ratio * (endValue - startValue));
+    }
+  }
+  return anchors[anchors.length - 1][1];
 }
 
 function buildDefaultRequirements(roleId, gradeLevel) {

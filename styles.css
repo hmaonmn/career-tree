@@ -252,9 +252,18 @@ main { flex: 1; padding: 28px 32px; max-width: 1300px; width: 100%; margin: 0 au
 .radar-svg { width: 100%; max-width: 560px; height: auto; display: block; }
 .legend-v { flex-direction: column; gap: 8px; margin-bottom: 16px; }
 .dot.radar-user { background: var(--biv-blue); box-shadow: 0 0 0 3px var(--biv-blue-soft); }
-.dot.radar-junior { background: #94A3B8; }
-.dot.radar-middle { background: var(--yellow); }
-.dot.radar-senior { background: var(--green); }
+.radar-table-wrap { overflow-x: auto; }
+.qualification-head { align-items: flex-start; }
+.qualification-picker { display: grid; gap: 6px; min-width: 120px; color: var(--muted); font-size: 12px; font-weight: 700; }
+.qualification-picker select { min-height: 38px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 8px; background: var(--card); color: var(--text); font: inherit; }
+.qualification-overview { margin: 18px 0 8px; font-size: 15px; font-weight: 600; }
+.qualification-note { color: var(--muted); font-size: 12px; }
+.qualification-section { border-top: 1px solid var(--border); margin-top: 20px; padding-top: 18px; }
+.qualification-list { display: grid; gap: 12px; }
+.qualification-item { padding: 14px 16px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--bg); }
+.qualification-item h4 { margin: 0 0 6px; font-size: 14px; }
+.qualification-item p { margin: 0; font-size: 13px; }
+.qualification-item .qualification-context { margin-bottom: 6px; color: var(--muted); font-size: 12px; }
 .radar-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .radar-table th { padding: 8px 10px; text-align: left; color: var(--muted); font-weight: 700; font-size: 11px; text-transform: uppercase; letter-spacing: .04em; border-bottom: 1px solid var(--border); }
 .radar-table th.num, .radar-table td.num { text-align: right; }
