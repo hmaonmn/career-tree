@@ -41,8 +41,20 @@ async function main() {
     await page.locator('[data-tab="map"]').click();
     await page.locator('#map.active .cell-pos.current').waitFor();
     await page.locator('#map.active .cell-pos.next').waitFor();
+    await page.locator('#logout-btn').click();
+    await page.locator('[data-demo-admin]').click();
+    await page.locator('[data-admin-tab=weights]').click();
+    await page.locator('#weights-role-select').selectOption('qa');
+    
+    if(await page.locator('[data-category-weight]').count()!==27) throw new Error('Ожидались веса трёх категорий для девяти грейдов.');
+    await page.locator('[data-weight-grade=j1][data-category-weight=Hard]').fill('56');
+    await page.locator('[data-weight-grade=j1][data-category-weight=Soft]').fill('20');
+    await page.locator('[data-weight-grade=j1][data-category-weight=Project]').fill('24');
+    await page.locator('[data-save-category-weights]').click();
+    const saved=await page.evaluate(()=>JSON.parse(localStorage.getItem('career_tree_db_v4')).config.categoryWeights.qa.j1);
+    if(saved.Hard!==56||saved.Soft!==20||saved.Project!==24) throw new Error('Веса не сохранились в профиле локального демо.');
     if(errors.length) throw new Error('Ошибки страницы: '+errors.join('; '));
-    process.stdout.write('UI smoke passed: profile, QA qualification (23 criteria), current/next map position. '+base+'\n');
+    process.stdout.write('UI smoke passed: profile, QA qualification, map, and editable category weights. '+base+'\\n');
   } finally { await browser.close();if(server)await new Promise(resolve=>server.close(resolve)); }
 }
 main().catch(e=>{console.error(e);process.exitCode=1;});
