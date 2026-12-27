@@ -23,7 +23,7 @@ function createDefaultDb() {
  const config={schemaVersion:4,roles:DEFAULT_ROLES.map(r=>({...r})),grades:DEFAULT_GRADES.map(g=>({...g})),criteria:{},recommendations:{},categoryWeights:JSON.parse(JSON.stringify(DEFAULT_CATEGORY_WEIGHTS))};
  config.roles.forEach(role=>{config.criteria[role.id]={};config.grades.forEach(grade=>config.criteria[role.id][grade.id]=buildDefaultRequirements(role.id,grade.level));});
  Object.keys(SKILL_CATALOG).forEach(id=>{const d=DEFAULT_RECOMMENDATIONS[id]||FALLBACK_RECOMMENDATION;config.recommendations[id]={low:[...d.low],mid:[...d.mid],high:[...d.high]};});
- return {schemaVersion:4,users:{},config};
+ return {schemaVersion:4,users:{},config,reviewTests:[],reviewAssignments:[]};
 }
 function loadDb(){const storage={getItem(key){const current=localStorage.getItem(key);if(current!=null||key!==DB_KEY)return current;for(const oldKey of PREVIOUS_DB_KEYS){const legacy=localStorage.getItem(oldKey);if(legacy!=null)return legacy;}return null;},setItem(key,value){localStorage.setItem(key,value);},removeItem(key){localStorage.removeItem(key);}};const r=loadCareerTreeDb(storage,{dbKey:DB_KEY,backupKey:BACKUP_KEY,createDefault:createDefaultDb,buildRequirements:buildDefaultRequirements});storageWarning=r.warning;storageBlocked=r.blocked;return r.db;}
 function saveDb(){if(storageBlocked){toast(storageWarning||'Сохранение заблокировано: проверьте резервную копию.');return false;}try{db.schemaVersion=4;db.config.schemaVersion=4;localStorage.setItem(DB_KEY,JSON.stringify(db));return true;}catch(error){storageWarning='Не удалось сохранить данные в браузере. Освободите место или экспортируйте резервную копию; изменения могут быть потеряны.';storageBlocked=true;toast(storageWarning);renderStorageWarning();return false;}}
@@ -34,6 +34,7 @@ function saveSession() { try { if(session)localStorage.setItem(SESSION_KEY,JSON.
 function getMode() {
   if (!session) return 'auth';
   if (session.role === 'admin') return session.viewAs ? 'viewAs' : 'admin';
+  if (session.role === 'reviewer') return 'reviewer';
   return 'user';
 }
 function getCurrentUserId() {
@@ -101,7 +102,7 @@ function closeModal() { document.getElementById('modal').classList.add('hidden')
    ============================================================ */
 function showAuth(){
  document.getElementById('app-header').style.display='none';document.querySelectorAll('.tab-panel').forEach(p=>p.classList.remove('active'));document.getElementById('auth').classList.add('active');
- document.getElementById('auth').innerHTML=`<div class="auth-wrap"><div class="auth-card"><img class="auth-logo" src="https://bivgroup.ru/local/templates/biv/static/images/shared/logo.webp" alt="BIV Group"><h1 class="auth-title">Career Tree</h1><p class="auth-sub">Локальная демонстрационная версия</p><div class="note-error">Данные хранятся только в этом браузере. Вход не защищает данные: не вводите реальные пароли, персональные или корпоративные сведения.</div>${storageWarning?'<div class="note-error" role="alert">'+escapeHtml(storageWarning)+'</div>':''}<button class="btn btn-primary auth-submit" data-demo-create>Создать демонстрационный профиль</button><button class="btn auth-submit" data-demo-admin>Открыть настройки демо</button><div class="auth-hint">Профили этого браузера</div>${Object.values(db.users).map(u=>'<button class="btn btn-ghost auth-submit" data-demo-user="'+escapeHtml(u.id)+'">'+escapeHtml(u.name||'Без имени')+' · открыть профиль</button>').join('')||'<p class="muted small">Профилей пока нет.</p>'}</div></div>`;
+ document.getElementById('auth').innerHTML=`<div class="auth-wrap"><div class="auth-card"><img class="auth-logo" src="https://bivgroup.ru/local/templates/biv/static/images/shared/logo.webp" alt="BIV Group"><h1 class="auth-title">Career Tree</h1><p class="auth-sub">Локальная демонстрационная версия</p><div class="note-error">Данные хранятся только в этом браузере. Вход не защищает данные: не вводите реальные пароли, персональные или корпоративные сведения.</div>${storageWarning?'<div class="note-error" role="alert">'+escapeHtml(storageWarning)+'</div>':''}<button class="btn auth-submit" data-demo-reviewer>Открыть демо‑панель ревьюера</button><button class="btn btn-primary auth-submit" data-demo-create>Создать демонстрационный профиль</button><button class="btn auth-submit" data-demo-admin>Открыть настройки демо</button><div class="auth-hint">Профили этого браузера</div>${Object.values(db.users).map(u=>'<button class="btn btn-ghost auth-submit" data-demo-user="'+escapeHtml(u.id)+'">'+escapeHtml(u.name||'Без имени')+' · открыть профиль</button>').join('')||'<p class="muted small">Профилей пока нет.</p>'}</div></div>`;
 }
 function createDemoUser(){const id='u'+Date.now()+Math.random().toString(36).slice(2,6);db.users[id]={id,email:'demo-'+id+'@local.invalid',name:'Демо сотрудник',department:'',roleId:null,gradeId:null,avatar:'🧑‍💻',xp:100,skills:{},goals:[],activity:[{icon:'🏁',text:'Создан демонстрационный профиль',time:Date.now()}],createdAt:Date.now(),updatedAt:Date.now()};if(!saveDb()){delete db.users[id];return;}session={role:'user',userId:id};saveSession();route();}
 function logout(){session=null;saveSession();wizard=null;route();}
@@ -940,7 +941,7 @@ function showUserApp() {
   }
 
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-  const tab = ['profile','radar','map','qualification','plan','feed'].includes(activeTab) ? activeTab : 'profile';
+  const tab = ['profile','radar','map','qualification','plan','feed','reviews'].includes(activeTab) ? activeTab : 'profile';
   document.getElementById(tab).classList.add('active');
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
 
@@ -950,6 +951,7 @@ function showUserApp() {
   else if (tab === 'qualification') renderQualification();
   else if (tab === 'plan') renderPlan();
   else if (tab === 'feed') renderFeed();
+  else if (tab === 'reviews') renderMyReviews();
 }
 
 function renderRadar() {
@@ -1279,6 +1281,7 @@ function route() {
   const mode = getMode();
   if (mode === 'auth')   { showAuth(); return; }
   if (mode === 'admin')  { showAdmin(); return; }
+  if (mode === 'reviewer') { showReviewerApp(); return; }
   const u = getCurrentUser();
   if (!u) { logout(); return; }
   if (!u.roleId || !u.gradeId) { startWizard(u.id); return; }
@@ -1294,6 +1297,7 @@ function init() {
     const demoUser=e.target.closest('[data-demo-user]'); if(demoUser){session={role:'user',userId:demoUser.dataset.demoUser};saveSession();route();return;}
     if(e.target.closest('[data-demo-create]')){createDemoUser();return;}
     if(e.target.closest('[data-demo-admin]')){session={role:'admin'};saveSession();route();return;}
+    if(e.target.closest('[data-demo-reviewer]')){session={role:'reviewer'};saveSession();route();return;}
     if (e.target.closest('[data-close-modal]')) { closeModal(); return; }
     if (e.target.closest('[data-exit-view-as]')) { exitViewAs(); return; }
 
