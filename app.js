@@ -10,6 +10,7 @@ let activeTab = 'profile';
 let adminTab = 'users';
 let wizard = null;
 let criteriaRoleId = null;
+let qualificationGradeId = null;
 
 /* ---------- Хеш пароля (простой, только для демо) ---------- */
 function hashPassword(pwd) {
@@ -41,12 +42,58 @@ function createDefaultDb() {
 function loadDb() {
   try {
     const raw = localStorage.getItem(DB_KEY);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed.users && parsed.config) return parsed;
+    if (!raw) return createDefaultDb();
+    const parsed = JSON.parse(raw);
+    if (!parsed.users || !parsed.config) return createDefaultDb();
+
+    const defaults = createDefaultDb();
+    const roles = Array.isArray(parsed.config.roles) && parsed.config.roles.length
+      ? parsed.config.roles
+      : defaults.config.roles;
+    const savedGrades = Array.isArray(parsed.config.grades) ? parsed.config.grades : [];
+    const legacyIds = new Set(['junior', 'middle', 'senior']);
+    const standardIds = new Set(DEFAULT_GRADES.map(g => g.id));
+    const customGrades = savedGrades.filter(g => g && !legacyIds.has(g.id) && !standardIds.has(g.id));
+    const grades = [...DEFAULT_GRADES, ...customGrades];
+    const legacyGradeMap = { junior: 'j1', middle: 'm1', senior: 's1' };
+    const legacyCriteriaGrade = { j1: 'junior', m1: 'middle', s1: 'senior' };
+    const criteria = {};
+
+    for (const role of roles) {
+      criteria[role.id] = {};
+      for (const grade of grades) {
+        const savedByRole = parsed.config.criteria?.[role.id] || {};
+        const saved = savedByRole[grade.id] || savedByRole[legacyCriteriaGrade[grade.id]] || {};
+        criteria[role.id][grade.id] = {
+          ...buildDefaultRequirements(role.id, grade.level),
+          ...saved,
+        };
+      }
     }
-  } catch {}
-  return createDefaultDb();
+
+    const users = Object.fromEntries(Object.entries(parsed.users).map(([id, user]) => {
+      const gradeId = legacyGradeMap[user.gradeId] || user.gradeId || null;
+      return [id, {
+        ...user,
+        gradeId: grades.some(g => g.id === gradeId) ? gradeId : null,
+        skills: user.skills || {},
+        goals: user.goals || [],
+        activity: user.activity || [],
+      }];
+    }));
+
+    const recommendations = { ...defaults.config.recommendations };
+    for (const [skillId, levels] of Object.entries(parsed.config.recommendations || {})) {
+      recommendations[skillId] = { ...(recommendations[skillId] || {}), ...levels };
+    }
+
+    return {
+      users,
+      config: { ...defaults.config, ...parsed.config, roles, grades, criteria, recommendations },
+    };
+  } catch {
+    return createDefaultDb();
+  }
 }
 function saveDb() { localStorage.setItem(DB_KEY, JSON.stringify(db)); }
 
@@ -1046,13 +1093,14 @@ function showUserApp() {
   }
 
   document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
-  const tab = ['profile','radar','map','plan','feed'].includes(activeTab) ? activeTab : 'profile';
+  const tab = ['profile','radar','map','qualification','plan','feed'].includes(activeTab) ? activeTab : 'profile';
   document.getElementById(tab).classList.add('active');
   document.querySelectorAll('.tab').forEach(t => t.classList.toggle('active', t.dataset.tab === tab));
 
   if (tab === 'profile') renderProfile();
   else if (tab === 'radar') renderRadar();
   else if (tab === 'map') renderMap();
+  else if (tab === 'qualification') renderQualification();
   else if (tab === 'plan') renderPlan();
   else if (tab === 'feed') renderFeed();
 }
@@ -1098,7 +1146,6 @@ function renderProfile() {
         ${['Hard', 'Soft', 'Project'].map(group => {
           const list = Object.entries(req)
             .filter(([id]) => SKILL_CATALOG[id]?.group === group)
-            .slice(0, 8);
           if (!list.length) return '';
           return `<div><h3>${group}</h3>${list.map(([id, r]) => `
             <div class="skill-row">
@@ -1142,11 +1189,55 @@ function renderProfileRecommendations(u) {
   }).join('');
 }
 
+function renderQualification() {
+  const u = getCurrentUser();
+  if (!u) return;
+  const panel = document.getElementById('qualification');
+  if (u.roleId !== 'analytic') {
+    const role = getRoleById(u.roleId);
+    panel.innerHTML = '<div class="card"><h2>Квалификационные требования</h2><p class="muted">Матрица из документа доступна для роли «Аналитик». Текущая роль: ' + escapeHtml(role?.name || 'не выбрана') + '.</p></div>';
+    return;
+  }
+
+  const grades = getSortedGrades().filter(g => ANALYST_QUALIFICATION_MATRIX.grades.includes(g.id));
+  const selected = grades.find(g => g.id === qualificationGradeId)
+    || grades.find(g => g.id === u.gradeId)
+    || grades[0];
+  if (!selected) {
+    panel.innerHTML = '<div class="card"><p class="muted">Грейды не настроены.</p></div>';
+    return;
+  }
+  qualificationGradeId = selected.id;
+  const overview = ANALYST_QUALIFICATION_MATRIX.items.find(item => item.name === 'Общее описание');
+  const sections = [];
+  for (const item of ANALYST_QUALIFICATION_MATRIX.items) {
+    let section = sections.find(entry => entry.name === item.section);
+    if (!section) { section = { name: item.section, items: [] }; sections.push(section); }
+    section.items.push(item);
+  }
+
+  panel.innerHTML = '<div class="card qualification-card">'
+    + '<div class="panel-head qualification-head"><div><h2>Квалификационные требования</h2>'
+    + '<p class="muted">Аналитик · описательные критерии для выбранного грейда.</p></div>'
+    + '<label class="qualification-picker">Грейд<select id="qualification-grade">'
+    + grades.map(g => '<option value="' + escapeHtml(g.id) + '"' + (g.id === selected.id ? ' selected' : '') + '>' + escapeHtml(g.name) + '</option>').join('')
+    + '</select></label></div>'
+    + (overview?.levels[selected.id] ? '<p class="qualification-overview">' + escapeHtml(overview.levels[selected.id]) + '</p>' : '')
+    + '<p class="qualification-note">Критерии приведены в формулировках матрицы. Процент готовности на карте рассчитывается отдельной шкалой самооценки приложения.</p>'
+    + sections.map(section => '<section class="qualification-section"><h3>' + escapeHtml(section.name) + '</h3><div class="qualification-list">'
+      + section.items.map(item => '<article class="qualification-item"><h4>' + escapeHtml(item.name) + '</h4>'
+        + (item.context ? '<p class="qualification-context">' + escapeHtml(item.context) + '</p>' : '')
+        + '<p>' + escapeHtml(item.levels[selected.id] || 'Критерий не указан в документе.') + '</p></article>').join('')
+      + '</div></section>').join('')
+    + '<p class="qualification-note">' + ANALYST_QUALIFICATION_MATRIX.notes.map(escapeHtml).join(' ') + '</p>'
+    + '</div>';
+}
+
 function renderRadar() {
   const u = getCurrentUser();
   if (!u) return;
   const req = getRequirements(u.roleId, u.gradeId);
-  const grades = getSortedGrades().slice(0, 3);
+  const grades = getSortedGrades();
   const skills = Object.keys(req).filter(s => (u.skills[s] ?? 0) > 0 || (req[s] ?? 0) > 0).slice(0, 12);
   if (!skills.length) {
     document.getElementById('radar').innerHTML = '<div class="card"><p class="muted">Нет данных для отображения. Заполните профиль.</p></div>';
@@ -1164,7 +1255,7 @@ function renderRadar() {
   const userPts = skills.map((s, i) => point(i, u.skills[s] || 0));
   const gradeLines = grades.map((g, idx) => ({
     name: g.name,
-    color: ['#94A3B8','#F59E0B','#10B981'][idx] || '#10B981',
+    color: GRADE_COLORS[idx % GRADE_COLORS.length],
     pts: skills.map((s, i) => point(i, db.config.criteria[u.roleId]?.[g.id]?.[s] || 0)),
   }));
 
@@ -1181,7 +1272,7 @@ function renderRadar() {
         <h2 style="margin:0">Роза навыков</h2>
         <div class="legend legend-v">
           <span><span class="dot radar-user"></span> Ты</span>
-          ${grades.map((g, i) => `<span><span class="dot radar-${['junior','middle','senior'][i] || 'senior'}"></span> ${escapeHtml(g.name)}</span>`).join('')}
+          ${grades.map((g, i) => `<span><span class="dot" style="background:${GRADE_COLORS[i % GRADE_COLORS.length]}"></span> ${escapeHtml(g.name)}</span>`).join('')}
         </div>
       </div>
       <div class="radar-layout">
@@ -1194,7 +1285,7 @@ function renderRadar() {
             ${labelsSvg}
           </svg>
         </div>
-        <div>
+        <div class="radar-table-wrap">
           <table class="radar-table">
             <thead><tr><th>Навык</th><th class="num">Ты</th>${grades.map(g => `<th class="num">${escapeHtml(g.name[0])}</th>`).join('')}</tr></thead>
             <tbody>
@@ -1417,6 +1508,7 @@ function init() {
   // Смена селектора роли в критериях
   document.body.addEventListener('change', e => {
     if (e.target.closest('#admin')) onAdminChange(e);
+    if (e.target.id === 'qualification-grade') { qualificationGradeId = e.target.value; renderQualification(); }
     if (e.target.id === 'import-file') handleImportFile(e.target.files[0]);
   });
 
